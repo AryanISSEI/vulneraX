@@ -7,7 +7,7 @@ async def test_email():
     SMTP_SERVER = "smtp.sendgrid.net"
     SMTP_PORT = 587
     SMTP_USERNAME = "apikey"
-    SMTP_PASSWORD = ""
+    SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
     FROM_EMAIL = "vulnerax1work@gmail.com"
     # Wait, SendGrid requires the sender email to be a verified Single Sender Identity or an authenticated domain.
     # "security@vulnerax.local" is definitely NOT a verified sender in their SendGrid account.

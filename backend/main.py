@@ -2,9 +2,20 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
+from starlette.middleware.base import BaseHTTPMiddleware
 from contextlib import asynccontextmanager
 import os
+import subprocess
+import sys
 
+# Prevent console windows from popping up for nmap and Playwright on Windows
+if sys.platform == "win32":
+    _orig_popen = subprocess.Popen
+    def _patched_popen(*args, **kwargs):
+        if "creationflags" not in kwargs:
+            kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
+        return _orig_popen(*args, **kwargs)
+    subprocess.Popen = _patched_popen
 from database import init_db
 from api.scan import router as scan_router
 from api.auth import router as auth_router
@@ -29,7 +40,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="VulneraX API",
     description="VulneraX Core Backend API",
-    version="1.0.0",
+    version="0.3",
     lifespan=lifespan,
 )
 
@@ -43,9 +54,24 @@ app.add_middleware(
         "http://127.0.0.1:8000", "http://localhost:8000",
     ],
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization"],
 )
+
+
+# --- Security response headers middleware ---
+class SecurityHeadersMiddleware(BaseHTTPMiddleware):
+    async def dispatch(self, request: Request, call_next):
+        response = await call_next(request)
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        # Prevent caching of API responses
+        if request.url.path.startswith("/api/"):
+            response.headers["Cache-Control"] = "no-store"
+        return response
+
+app.add_middleware(SecurityHeadersMiddleware)
 
 # Include API routes
 app.include_router(scan_router, prefix="/api")

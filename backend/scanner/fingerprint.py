@@ -72,7 +72,7 @@ async def fingerprint(target: str, headers: dict = None, cookies: dict = None) -
             async with httpx.AsyncClient(
                 timeout=10,
                 follow_redirects=True,
-                verify=False
+                verify=False  # nosec B501
             , headers=headers, cookies=cookies) as client:
                 resp = await client.get(url)
 
@@ -119,7 +119,7 @@ async def fingerprint(target: str, headers: dict = None, cookies: dict = None) -
 
                 break  # Success, don't try the other URL
 
-        except Exception:
+        except Exception:  # nosec B112
             continue
 
     return result

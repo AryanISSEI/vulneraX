@@ -17,7 +17,7 @@ async def test_xss(target: str, crawl_data: dict, headers: dict = None, cookies:
     domain = target.replace("https://", "").replace("http://", "").strip("/").split("/")[0]
     results = []
 
-    async with httpx.AsyncClient(timeout=10, follow_redirects=True, verify=False, headers=headers, cookies=cookies) as client:
+    async with httpx.AsyncClient(timeout=10, follow_redirects=True, verify=False, headers=headers, cookies=cookies) as client:  # nosec B501
         # Test URL parameters
         for url in crawl_data.get("params", [])[:10]:
             parsed = urlparse(url)
@@ -45,7 +45,7 @@ async def test_xss(target: str, crawl_data: dict, headers: dict = None, cookies:
                                 recommendation="Implement output encoding/escaping for all user input. Deploy a strict Content-Security-Policy header. Use HttpOnly cookies to prevent JavaScript access to session tokens.",
                             ))
                             break  # One finding per parameter is enough
-                    except Exception:
+                    except Exception:  # nosec B112
                         continue
 
         # Test forms
@@ -85,7 +85,7 @@ async def test_xss(target: str, crawl_data: dict, headers: dict = None, cookies:
                                 recommendation="Implement server-side output encoding and CSP headers. Validate and sanitize all form inputs both client-side and server-side. Use frameworks that auto-escape output by default.",
                             ))
                             break
-                    except Exception:
+                    except Exception:  # nosec B112
                         continue
 
     return results

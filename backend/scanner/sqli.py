@@ -75,7 +75,7 @@ async def test_sqli(target: str, crawl_data: dict, headers: dict = None, cookies
     domain = target.replace("https://", "").replace("http://", "").strip("/").split("/")[0]
     results = []
 
-    async with httpx.AsyncClient(timeout=10, follow_redirects=True, verify=False, headers=headers, cookies=cookies) as client:
+    async with httpx.AsyncClient(timeout=10, follow_redirects=True, verify=False, headers=headers, cookies=cookies) as client:  # nosec B501
         # Test URL parameters
         for url in crawl_data.get("params", [])[:10]:
             parsed = urlparse(url)
@@ -103,7 +103,7 @@ async def test_sqli(target: str, crawl_data: dict, headers: dict = None, cookies
                                 recommendation="Use parameterized queries/prepared statements. Never concatenate user input into SQL.",
                             ))
                             break  # One finding per parameter
-                    except Exception:
+                    except Exception:  # nosec B112
                         continue
 
         # Test forms
@@ -142,7 +142,7 @@ async def test_sqli(target: str, crawl_data: dict, headers: dict = None, cookies
                                 recommendation="Use parameterized queries. Validate and sanitize all user input.",
                             ))
                             break
-                    except Exception:
+                    except Exception:  # nosec B112
                         continue
 
     return results

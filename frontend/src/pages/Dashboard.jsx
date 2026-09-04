@@ -443,7 +443,7 @@ export default function Dashboard() {
             {activeTab === 'network' && (
               <div className="space-y-8">
                 <div className="gsap-stagger-item">
-                  <PortTable ports={scanResult?.ports || []} />
+                  <PortTable ports={scanResult?.ports || []} scanId={scanId} />
                 </div>
               </div>
             )}
@@ -460,7 +460,7 @@ export default function Dashboard() {
             {activeTab === 'crypto' && (
               <div className="space-y-8">
                 <div className="gsap-stagger-item">
-                  <SSLPanel ssl={scanResult?.ssl || {}} />
+                  <SSLPanel ssl={scanResult?.ssl || {}} scanId={scanId} />
                 </div>
               </div>
             )}

@@ -9,4 +9,5 @@ COPY . .
 
 EXPOSE 5173
 
-CMD ["npm", "run", "dev", "--", "--host"]
+# Bind to localhost only, not all interfaces
+CMD ["npm", "run", "dev"]

@@ -1,11 +1,19 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { register } from '../api/client';
-import { Lock, Sun, Moon } from 'lucide-react';
+import { Lock, Sun, Moon, CheckCircle2, XCircle } from 'lucide-react';
 import { useTheme } from '../components/ThemeProvider';
 import Logo from '../components/Logo';
 import CyberOrb3D from '../components/CyberOrb3D';
+
+const PASSWORD_RULES = [
+  { label: 'At least 8 characters', test: (p) => p.length >= 8 },
+  { label: 'One uppercase letter', test: (p) => /[A-Z]/.test(p) },
+  { label: 'One lowercase letter', test: (p) => /[a-z]/.test(p) },
+  { label: 'One digit', test: (p) => /[0-9]/.test(p) },
+  { label: 'One special character', test: (p) => /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?~`]/.test(p) },
+];
 
 export default function Register() {
   const { theme, toggleTheme } = useTheme();
@@ -17,8 +25,18 @@ export default function Register() {
   const [phone, setPhone] = useState('');
   const [error, setError] = useState('');
 
+  const passwordValidation = useMemo(() => {
+    return PASSWORD_RULES.map((rule) => ({ ...rule, passed: rule.test(password) }));
+  }, [password]);
+
+  const isPasswordValid = passwordValidation.every((r) => r.passed);
+
   const handleRegister = async (e) => {
     e.preventDefault();
+    if (!isPasswordValid) {
+      setError('Please meet all password requirements.');
+      return;
+    }
     try {
       const res = await register(username, email, password);
       localStorage.setItem('vulnerax_token', res.data.access_token);
@@ -124,6 +142,24 @@ export default function Register() {
               required
             />
           </div>
+          
+          {/* Password Requirements */}
+          {password.length > 0 && (
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              className="p-3 rounded-xl bg-foreground/5 border border-border space-y-1.5"
+            >
+              <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-2">Password Requirements</p>
+              {passwordValidation.map((rule, i) => (
+                <div key={i} className={`flex items-center gap-2 text-xs transition-colors ${rule.passed ? 'text-emerald-500' : 'text-muted-foreground'}`}>
+                  {rule.passed ? <CheckCircle2 className="h-3.5 w-3.5 shrink-0" /> : <XCircle className="h-3.5 w-3.5 shrink-0" />}
+                  {rule.label}
+                </div>
+              ))}
+            </motion.div>
+          )}
+
           <div>
             <input 
               type="tel" 
@@ -136,11 +172,16 @@ export default function Register() {
           
           <button 
             type="submit" 
-            className="w-full mt-6 py-3.5 px-4 btn-cyber-primary text-primary-foreground rounded-xl font-bold transition-all shadow-[0_0_20px_rgba(244,63,94,0.35)] cursor-pointer"
+            disabled={!isPasswordValid}
+            className="w-full mt-6 py-3.5 px-4 btn-cyber-primary text-primary-foreground rounded-xl font-bold transition-all shadow-[0_0_20px_rgba(244,63,94,0.35)] disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none cursor-pointer"
           >
             Sign Up
           </button>
         </form>
+
+        <div className="mt-6 text-center text-sm text-foreground/70">
+          Already have an account? <Link to="/login" className="text-primary hover:text-primary/80 font-semibold transition-colors">Sign in</Link>
+        </div>
 
         <div className="mt-8 flex items-center justify-center gap-2 text-xs text-foreground/40">
           <Lock className="h-3 w-3" />

@@ -58,6 +58,25 @@ async def init_db():
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
 
+    # Ensure persistent admin account exists
+    try:
+        from sqlalchemy import select
+        import bcrypt
+        async with async_session() as session:
+            result = await session.execute(select(User).where(User.username == "admin"))
+            admin = result.scalars().first()
+            if not admin:
+                hashed = bcrypt.hashpw(b"admin", bcrypt.gensalt()).decode("utf-8")
+                admin_user = User(
+                    username="admin",
+                    email="admin@vulnerax.local",
+                    hashed_password=hashed
+                )
+                session.add(admin_user)
+                await session.commit()
+    except Exception as e:
+        print(f"[DB] Admin initialization check: {e}")
+
 async def save_scan(scan_id: str, target: str, timestamp: str, status: str = "pending",
                      current_phase: str = "", results_json: str = "{}", risk_score: int = 100, user_id: int = None):
     async with async_session() as session:

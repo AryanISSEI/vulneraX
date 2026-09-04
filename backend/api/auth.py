@@ -1,6 +1,6 @@
 from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel
-from core.security import verify_password, get_password_hash, create_access_token, get_current_user
+from core.security import verify_password, get_password_hash, create_access_token, get_current_user, validate_password_strength
 from database import User, async_session
 from sqlalchemy import select
 from core.email import send_reset_password_email
@@ -17,6 +17,7 @@ class UserAuth(BaseModel):
 class LoginAuth(BaseModel):
     username: str
     password: str
+    remember_me: bool = False
 
 class Token(BaseModel):
     access_token: str
@@ -35,6 +36,11 @@ class UpdatePasswordRequest(BaseModel):
 
 @router.post("/register", response_model=Token)
 async def register(user: UserAuth):
+    # Validate password strength
+    password_errors = validate_password_strength(user.password)
+    if password_errors:
+        raise HTTPException(status_code=400, detail=password_errors[0])
+    
     async with async_session() as session:
         result = await session.execute(select(User).where(User.username == user.username))
         if result.scalars().first():
@@ -63,7 +69,7 @@ async def login(user: LoginAuth):
         if not db_user or not verify_password(user.password, db_user.hashed_password):
             raise HTTPException(status_code=401, detail="Incorrect username or password")
         
-        access_token = create_access_token(data={"sub": str(db_user.id)})
+        access_token = create_access_token(data={"sub": str(db_user.id)}, remember_me=user.remember_me)
         return {"access_token": access_token, "token_type": "bearer"}
 
 @router.post("/forgot-password")
@@ -90,6 +96,11 @@ async def forgot_password(req: ForgotPasswordRequest):
 
 @router.post("/reset-password")
 async def reset_password(req: ResetPasswordRequest):
+    # Validate password strength
+    password_errors = validate_password_strength(req.new_password)
+    if password_errors:
+        raise HTTPException(status_code=400, detail=password_errors[0])
+    
     async with async_session() as session:
         result = await session.execute(select(User).where(User.reset_token == req.token))
         user = result.scalars().first()
@@ -108,6 +119,11 @@ async def reset_password(req: ResetPasswordRequest):
 
 @router.post("/update-password")
 async def update_password(req: UpdatePasswordRequest, user_id: int = Depends(get_current_user)):
+    # Validate password strength
+    password_errors = validate_password_strength(req.new_password)
+    if password_errors:
+        raise HTTPException(status_code=400, detail=password_errors[0])
+    
     async with async_session() as session:
         result = await session.execute(select(User).where(User.id == user_id))
         user = result.scalars().first()

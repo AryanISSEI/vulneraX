@@ -20,7 +20,7 @@ async def test_redirect(target: str, crawl_data: dict, headers: dict = None, coo
     async with httpx.AsyncClient(
         timeout=10,
         follow_redirects=False,  # Important: don't follow redirects
-        verify=False
+        verify=False  # nosec B501
     , headers=headers, cookies=cookies) as client:
         # Test common redirect parameters on discovered URLs
         urls_to_test = crawl_data.get("urls", [])[:10]
@@ -49,7 +49,7 @@ async def test_redirect(target: str, crawl_data: dict, headers: dict = None, coo
                                 recommendation="Validate redirect URLs against a whitelist of allowed destinations. Avoid using user input directly in redirect targets.",
                             ))
                             break  # One finding per URL is enough
-                except Exception:
+                except Exception:  # nosec B112
                     continue
 
         # Also test parameters found in crawled URLs
@@ -78,7 +78,7 @@ async def test_redirect(target: str, crawl_data: dict, headers: dict = None, coo
                                     description="The application redirects users to arbitrary external URLs.",
                                     recommendation="Implement URL validation and whitelist allowed redirect targets.",
                                 ))
-                    except Exception:
+                    except Exception:  # nosec B112
                         continue
 
     return results

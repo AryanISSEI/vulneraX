@@ -1,25 +1,42 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { login } from '../api/client';
-import { Lock, Sun, Moon } from 'lucide-react';
+import { Lock, Sun, Moon, CheckCircle2, XCircle } from 'lucide-react';
 import { useTheme } from '../components/ThemeProvider';
 import { useAuth } from '../lib/AuthContext';
 import Logo from '../components/Logo';
 import CyberOrb3D from '../components/CyberOrb3D';
+
+const PASSWORD_RULES = [
+  { label: 'At least 8 characters', test: (p) => p.length >= 8 },
+  { label: 'One uppercase letter', test: (p) => /[A-Z]/.test(p) },
+  { label: 'One lowercase letter', test: (p) => /[a-z]/.test(p) },
+  { label: 'One digit', test: (p) => /[0-9]/.test(p) },
+  { label: 'One special character', test: (p) => /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?~`]/.test(p) },
+];
 
 export default function Login() {
   const { theme, toggleTheme } = useTheme();
   const { setUser } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [rememberMe, setRememberMe] = useState(true);
   const [error, setError] = useState('');
 
   const handleLogin = async (e) => {
     e.preventDefault();
+    if (!email.trim() || !password) {
+      setError('Please enter your username and password.');
+      return;
+    }
     try {
-      const res = await login(email, password);
-      localStorage.setItem('vulnerax_token', res.data.access_token);
+      const res = await login(email, password, rememberMe);
+      if (rememberMe) {
+        localStorage.setItem('vulnerax_token', res.data.access_token);
+      } else {
+        sessionStorage.setItem('vulnerax_token', res.data.access_token);
+      }
       window.location.href = '/';
     } catch (err) {
       setError(err.response?.data?.detail || 'Login failed');
@@ -96,11 +113,17 @@ export default function Login() {
               required
             />
           </div>
-          
+
           <div className="flex items-center justify-between pt-2">
             <div className="flex items-center gap-2">
-              <input type="checkbox" id="remember" className="w-4 h-4 rounded border-foreground/20 text-primary focus:ring-primary bg-foreground/5 accent-primary" />
-              <label htmlFor="remember" className="text-sm text-foreground/70 cursor-pointer">Remember me</label>
+              <input 
+                type="checkbox" 
+                id="remember" 
+                checked={rememberMe}
+                onChange={(e) => setRememberMe(e.target.checked)}
+                className="w-4 h-4 rounded border-foreground/20 text-primary focus:ring-primary bg-foreground/5 accent-primary cursor-pointer" 
+              />
+              <label htmlFor="remember" className="text-sm text-foreground/70 cursor-pointer select-none">Remember me</label>
             </div>
             <Link to="/forgot-password" className="text-sm text-primary hover:text-foreground transition-colors">Forgot password?</Link>
           </div>
@@ -112,6 +135,10 @@ export default function Login() {
             Sign In
           </button>
         </form>
+
+        <div className="mt-6 text-center text-sm text-foreground/70">
+          Don't have an account? <Link to="/register" className="text-primary hover:text-primary/80 font-semibold transition-colors">Sign up</Link>
+        </div>
 
         <div className="mt-8 flex items-center justify-center gap-2 text-xs text-foreground/40">
           <Lock className="h-3 w-3" />

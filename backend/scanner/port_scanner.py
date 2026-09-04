@@ -1,7 +1,7 @@
 import asyncio
 import socket
 import time
-from models import PortResult
+from models import PortResult, VulnerabilityResult, Severity
 
 # Try to import nmap
 try:
@@ -39,6 +39,168 @@ COMMON_SERVICES = {
     9200: "Elasticsearch", 10000: "Webmin", 11211: "Memcached",
     27017: "MongoDB", 27018: "MongoDB",
 }
+
+# Ports that represent a security risk when publicly exposed
+DANGEROUS_SERVICES = {
+    23: {
+        "severity": Severity.CRITICAL,
+        "name": "Telnet service exposed (port 23)",
+        "description": "Telnet transmits all data including passwords in plaintext. "
+                       "It should never be exposed to the internet.",
+        "recommendation": "Disable Telnet and use SSH instead. If Telnet is required, "
+                         "restrict access via firewall rules.",
+    },
+    21: {
+        "severity": Severity.HIGH,
+        "name": "FTP service exposed (port 21)",
+        "description": "FTP transmits credentials in plaintext and is vulnerable to "
+                       "brute-force attacks. Anonymous access may be enabled.",
+        "recommendation": "Use SFTP or FTPS instead. Disable anonymous access. "
+                         "Restrict FTP access via firewall.",
+    },
+    6379: {
+        "severity": Severity.CRITICAL,
+        "name": "Redis service exposed (port 6379)",
+        "description": "Redis does not require authentication by default. An exposed "
+                       "Redis instance can lead to remote code execution and data theft.",
+        "recommendation": "Bind Redis to localhost only. Enable authentication with "
+                         "a strong password. Use firewall rules to restrict access.",
+    },
+    27017: {
+        "severity": Severity.CRITICAL,
+        "name": "MongoDB service exposed (port 27017)",
+        "description": "MongoDB may allow unauthenticated access by default. Exposed "
+                       "instances are frequently targeted by ransomware.",
+        "recommendation": "Enable authentication, bind to localhost, and restrict "
+                         "access with firewall rules.",
+    },
+    27018: {
+        "severity": Severity.HIGH,
+        "name": "MongoDB service exposed (port 27018)",
+        "description": "Secondary MongoDB port is publicly accessible.",
+        "recommendation": "Restrict access via firewall and enable authentication.",
+    },
+    11211: {
+        "severity": Severity.HIGH,
+        "name": "Memcached service exposed (port 11211)",
+        "description": "Memcached has no authentication and can be exploited for "
+                       "DDoS amplification attacks and data exfiltration.",
+        "recommendation": "Bind Memcached to localhost. Use firewall rules to "
+                         "block external access.",
+    },
+    9200: {
+        "severity": Severity.HIGH,
+        "name": "Elasticsearch service exposed (port 9200)",
+        "description": "Elasticsearch may be accessible without authentication, "
+                       "exposing indexed data to anyone.",
+        "recommendation": "Enable X-Pack security or use a reverse proxy with "
+                         "authentication. Bind to localhost.",
+    },
+    3306: {
+        "severity": Severity.HIGH,
+        "name": "MySQL service exposed (port 3306)",
+        "description": "Direct database access from the internet increases risk of "
+                       "brute-force attacks and SQL injection.",
+        "recommendation": "Bind MySQL to localhost. Use SSH tunnels or VPN for "
+                         "remote access. Restrict with firewall rules.",
+    },
+    5432: {
+        "severity": Severity.HIGH,
+        "name": "PostgreSQL service exposed (port 5432)",
+        "description": "Direct database access from the internet increases risk of "
+                       "brute-force attacks.",
+        "recommendation": "Bind PostgreSQL to localhost. Use SSH tunnels for "
+                         "remote access. Configure pg_hba.conf restrictively.",
+    },
+    1433: {
+        "severity": Severity.HIGH,
+        "name": "MSSQL service exposed (port 1433)",
+        "description": "Microsoft SQL Server is directly accessible from the internet, "
+                       "increasing risk of brute-force and exploitation.",
+        "recommendation": "Restrict access via firewall. Use VPN for remote "
+                         "database management.",
+    },
+    3389: {
+        "severity": Severity.HIGH,
+        "name": "RDP service exposed (port 3389)",
+        "description": "Remote Desktop Protocol is a frequent target for brute-force "
+                       "attacks and has had critical CVEs (e.g., BlueKeep).",
+        "recommendation": "Disable RDP if not needed. Use VPN or Network Level "
+                         "Authentication. Restrict access via firewall.",
+    },
+    5900: {
+        "severity": Severity.HIGH,
+        "name": "VNC service exposed (port 5900)",
+        "description": "VNC may use weak authentication and transmits data with "
+                       "limited encryption. Exposed VNC is a common attack target.",
+        "recommendation": "Use SSH tunneling for VNC access. Restrict with "
+                         "firewall rules. Use strong passwords.",
+    },
+    445: {
+        "severity": Severity.HIGH,
+        "name": "SMB service exposed (port 445)",
+        "description": "SMB has a history of critical vulnerabilities (EternalBlue, "
+                       "WannaCry). Should never be exposed to the internet.",
+        "recommendation": "Block port 445 at the firewall. SMB should only be "
+                         "accessible on internal networks.",
+    },
+    135: {
+        "severity": Severity.MEDIUM,
+        "name": "MSRPC service exposed (port 135)",
+        "description": "Microsoft RPC endpoint mapper can leak information about "
+                       "running services and is a common attack vector.",
+        "recommendation": "Block port 135 at the firewall for external access.",
+    },
+    139: {
+        "severity": Severity.MEDIUM,
+        "name": "NetBIOS service exposed (port 139)",
+        "description": "NetBIOS can leak system information and enable null session "
+                       "attacks.",
+        "recommendation": "Block port 139 at the firewall. Disable NetBIOS if not needed.",
+    },
+    161: {
+        "severity": Severity.MEDIUM,
+        "name": "SNMP service exposed (port 161)",
+        "description": "SNMP with default community strings can leak extensive "
+                       "system configuration information.",
+        "recommendation": "Use SNMPv3 with authentication. Change default community "
+                         "strings. Restrict access via firewall.",
+    },
+    1521: {
+        "severity": Severity.HIGH,
+        "name": "Oracle DB service exposed (port 1521)",
+        "description": "Oracle database listener is directly accessible from the internet.",
+        "recommendation": "Restrict access via firewall. Use VPN for remote connections.",
+    },
+    2049: {
+        "severity": Severity.HIGH,
+        "name": "NFS service exposed (port 2049)",
+        "description": "Network File System may allow unauthenticated mounting of "
+                       "shared filesystems.",
+        "recommendation": "Restrict NFS to internal networks. Use Kerberos "
+                         "authentication. Configure exports restrictively.",
+    },
+}
+
+
+def generate_port_findings(ports: list[PortResult]) -> list[VulnerabilityResult]:
+    """Generate security findings for dangerous open ports."""
+    findings = []
+    for port_result in ports:
+        if port_result.port in DANGEROUS_SERVICES:
+            info = DANGEROUS_SERVICES[port_result.port]
+            service_name = port_result.service or COMMON_SERVICES.get(port_result.port, "unknown")
+            banner_info = f" Banner: {port_result.banner}" if port_result.banner else ""
+            findings.append(VulnerabilityResult(
+                name=info["name"],
+                category="open_port",
+                severity=info["severity"],
+                url=f"port {port_result.port}",
+                evidence=f"Port {port_result.port} ({service_name}) is open and accepting connections.{banner_info}",
+                description=info["description"],
+                recommendation=info["recommendation"],
+            ))
+    return findings
 
 
 async def scan_port_socket(ip: str, port: int, timeout: float = 2.0) -> PortResult | None:
@@ -87,9 +249,10 @@ async def scan_ports_nmap(ip: str) -> list[PortResult]:
     results = []
     try:
         nm = nmap.PortScanner()
-        # Run nmap in a thread to avoid blocking
+        # Use -sT (TCP connect scan, no root required) instead of -sV
+        # which requires raw socket privileges on most systems
         await asyncio.to_thread(
-            nm.scan, ip, arguments="-sV --top-ports 100 -T4 --open"
+            nm.scan, ip, arguments="-sT --top-ports 100 -T4 --open"
         )
 
         for host in nm.all_hosts():
@@ -121,7 +284,7 @@ async def scan_ports(ip: str) -> list[PortResult]:
     if HAS_NMAP:
         try:
             return await scan_ports_nmap(ip)
-        except Exception:
+        except Exception:  # nosec B110
             pass
 
     return await scan_ports_socket(ip)

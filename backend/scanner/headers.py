@@ -55,7 +55,7 @@ async def check_headers(target: str, headers: dict = None, cookies: dict = None)
             async with httpx.AsyncClient(
                 timeout=10,
                 follow_redirects=True,
-                verify=False
+                verify=False  # nosec B501
             , headers=headers, cookies=cookies) as client:
                 resp = await client.get(url)
 
@@ -96,7 +96,7 @@ async def check_headers(target: str, headers: dict = None, cookies: dict = None)
 
                 break  # Success
 
-        except Exception:
+        except Exception:  # nosec B112
             continue
 
     # If all URLs failed

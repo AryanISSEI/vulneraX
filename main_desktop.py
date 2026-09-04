@@ -56,6 +56,7 @@ if BACKEND_DIR not in sys.path:
 try:
     import main
     import fastapi
+    import google.genai
 except ImportError:
     pass
 
@@ -179,7 +180,7 @@ class DesktopAPI:
         import platform
         return {
             "app_name": "VulneraX",
-            "version": "1.0.0",
+            "version": "0.3",
             "platform": platform.system(),
             "platform_version": platform.version(),
             "python_version": platform.python_version(),
@@ -264,7 +265,8 @@ def on_window_loaded():
 # Single Instance Lock
 # ---------------------------------------------------------------------------
 def acquire_single_instance_mutex():
-    """Ensure only one instance of VulneraX runs on Windows."""
+    """Ensure only one instance of VulneraX runs on Windows.
+    If another instance is found, attempt to bring its window to the foreground."""
     ERROR_ALREADY_EXISTS = 183
     mutex_name = "VulneraX_Global_SingleInstance_Mutex"
     
@@ -274,6 +276,18 @@ def acquire_single_instance_mutex():
     
     # If the mutex already existed, another instance is running
     if last_error == ERROR_ALREADY_EXISTS:
+        # Try to find and bring the existing window to focus
+        try:
+            SW_RESTORE = 9
+            hwnd = ctypes.windll.user32.FindWindowW(None, "VulneraX")
+            if hwnd:
+                ctypes.windll.user32.ShowWindow(hwnd, SW_RESTORE)
+                ctypes.windll.user32.SetForegroundWindow(hwnd)
+                logger.info("Brought existing VulneraX window to foreground.")
+            else:
+                logger.warning("VulneraX is already running but could not find its window.")
+        except Exception as e:
+            logger.warning(f"Could not bring existing window to foreground: {e}")
         return None
         
     return mutex

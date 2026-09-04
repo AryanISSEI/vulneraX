@@ -1,4 +1,4 @@
-import { X, Copy, CheckCircle2, AlertTriangle, ShieldCheck, Sparkles, Loader2 } from 'lucide-react';
+import { X, Copy, CheckCircle2, AlertTriangle, ShieldCheck, Sparkles, Loader2, ExternalLink, Settings } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useState, useEffect } from 'react';
@@ -148,7 +148,24 @@ export default function RemediationPanel({ vulnerability, onClose, scanId }) {
                 {vulnerability.severity} Risk
               </div>
               <h1 className="text-2xl font-black text-foreground mb-1 tracking-tight">{vulnerability.name}</h1>
-              <p className="text-rose-400 font-mono text-xs break-all">{vulnerability.url || vulnerability.endpoint}</p>
+              <div className="flex items-center gap-2 flex-wrap mb-2">
+                <p className="text-rose-400 font-mono text-xs break-all flex-1 min-w-0">{vulnerability.url || vulnerability.endpoint}</p>
+                {(vulnerability.url || vulnerability.endpoint) && (
+                  <a
+                    href={(() => {
+                      const url = vulnerability.url || vulnerability.endpoint;
+                      if (url.startsWith('http://') || url.startsWith('https://')) return url;
+                      return `https://${url}`;
+                    })()}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 border border-rose-500/30 rounded-full text-[10px] font-mono font-bold uppercase tracking-wider transition-all shrink-0 shadow-[0_0_10px_rgba(244,63,94,0.1)] hover:shadow-[0_0_20px_rgba(244,63,94,0.25)]"
+                  >
+                    <ExternalLink className="h-3 w-3" />
+                    Visit Site
+                  </a>
+                )}
+              </div>
             </div>
 
             {vulnerability.description && (
@@ -173,7 +190,16 @@ export default function RemediationPanel({ vulnerability, onClose, scanId }) {
 
               {aiError && (
                 <div className="p-3 mb-4 rounded-xl bg-destructive/15 border border-destructive/30 text-rose-300 text-xs font-mono">
-                  {aiError}
+                  <p>{aiError}</p>
+                  {aiError.toLowerCase().includes('api key') && (
+                    <a
+                      href="/settings"
+                      className="mt-2 inline-flex items-center gap-1.5 text-xs text-rose-400 hover:text-white transition-colors hover:underline font-sans font-medium"
+                    >
+                      <Settings className="h-3 w-3" />
+                      Go to Settings → API Keys to configure
+                    </a>
+                  )}
                 </div>
               )}
 

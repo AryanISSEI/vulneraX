@@ -12,7 +12,9 @@ class ScanWebSocket {
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     // Use the same host as the API, assuming proxy setup
     const host = window.location.host;
-    const wsUrl = `${protocol}//${host}/ws/scan/${this.scanId}`;
+    // Include auth token for WebSocket authentication
+    const token = localStorage.getItem('vulnerax_token') || sessionStorage.getItem('vulnerax_token') || '';
+    const wsUrl = `${protocol}//${host}/ws/scan/${this.scanId}?token=${encodeURIComponent(token)}`;
 
     this.ws = new WebSocket(wsUrl);
 

@@ -8,7 +8,7 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const token = localStorage.getItem('vulnerax_token');
+    const token = localStorage.getItem('vulnerax_token') || sessionStorage.getItem('vulnerax_token');
     if (token) {
       getMe()
         .then((res) => {
@@ -16,6 +16,7 @@ export function AuthProvider({ children }) {
         })
         .catch(() => {
           localStorage.removeItem('vulnerax_token');
+          sessionStorage.removeItem('vulnerax_token');
           setUser(null);
         })
         .finally(() => {
@@ -28,6 +29,7 @@ export function AuthProvider({ children }) {
 
   const logout = () => {
     localStorage.removeItem('vulnerax_token');
+    sessionStorage.removeItem('vulnerax_token');
     setUser(null);
     window.location.href = '/login';
   };

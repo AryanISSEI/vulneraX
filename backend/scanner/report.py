@@ -82,7 +82,7 @@ def generate_html_report(scan_result: ScanResult) -> str:
     ensure_reports_dir()
 
     try:
-        env = Environment(loader=FileSystemLoader(TEMPLATES_DIR))
+        env = Environment(loader=FileSystemLoader(TEMPLATES_DIR), autoescape=True)
         template = env.get_template("report.html")
     except Exception:
         # Fallback: generate inline HTML

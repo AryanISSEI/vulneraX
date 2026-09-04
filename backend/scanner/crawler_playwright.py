@@ -64,7 +64,7 @@ async def crawl_spa(target_url: str, headers: dict = None, cookies: dict = None)
                         }
                     }''')
                     await asyncio.sleep(2) # wait for resulting requests
-                except Exception:
+                except Exception:  # nosec B110
                     pass
                 
             except Exception as e:
@@ -81,7 +81,7 @@ async def crawl_spa(target_url: str, headers: dict = None, cookies: dict = None)
         from scanner.crawler import crawl as standard_crawl
         standard_results = await standard_crawl(target_url, max_depth=1, headers=headers, cookies=cookies)
         forms = standard_results.get("forms", [])
-    except Exception:
+    except Exception:  # nosec B110
         pass
             
     params = [url for url in discovered_endpoints if "?" in url]

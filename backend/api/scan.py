@@ -25,7 +25,7 @@ except ImportError:
 from pydantic import BaseModel
 
 from scanner.dns_lookup import dns_lookup
-from scanner.port_scanner import scan_ports
+from scanner.port_scanner import scan_ports, generate_port_findings
 from scanner.banner import grab_banner
 from scanner.fingerprint import fingerprint
 from scanner.headers import check_headers
@@ -36,15 +36,82 @@ try:
 except ImportError:
     from scanner.crawler import crawl
 
-from scanner.xss import test_xss
-from scanner.sqli import test_sqli
-from scanner.traversal import test_traversal
-from scanner.redirect import test_redirect
+from core.scanner_context import ScannerContext
+from scanners.registry import ScannerRegistry
 from scanner.sensitive_files import check_sensitive_files
 from scanner.risk_score import calculate_risk_score
 from scanner.report import generate_json_report, generate_html_report, generate_pdf_report, generate_csv_report
 
 router = APIRouter()
+
+# --- API Key Config Management ---
+def _get_config_path():
+    """Get the path to the VulneraX settings config file."""
+    import platform
+    if platform.system() == "Windows":
+        base = os.getenv("APPDATA") or os.path.expanduser("~")
+        app_dir = os.path.join(base, "VulneraX")
+    else:
+        app_dir = os.path.join(os.path.expanduser("~"), ".vulnerax")
+    os.makedirs(app_dir, exist_ok=True)
+    return os.path.join(app_dir, "settings.json")
+
+def _load_config() -> dict:
+    """Load settings from the config file."""
+    config_path = _get_config_path()
+    if os.path.isfile(config_path):
+        try:
+            with open(config_path, "r", encoding="utf-8-sig") as f:
+                return json.load(f)
+        except (json.JSONDecodeError, IOError):
+            pass
+    return {}
+
+def _save_config(config: dict):
+    """Save settings to the config file."""
+    config_path = _get_config_path()
+    with open(config_path, "w", encoding="utf-8") as f:
+        json.dump(config, f, indent=2)
+
+def get_gemini_api_key() -> str | None:
+    """Get the Gemini API key from config file (priority) or environment variable."""
+    config = _load_config()
+    key = config.get("gemini_api_key")
+    if key:
+        return key
+    return os.getenv("GEMINI_API_KEY")
+
+
+class ApiKeyRequest(BaseModel):
+    api_key: str
+
+@router.post("/settings/api-key")
+async def save_api_key(request: ApiKeyRequest, user_id: int = Depends(get_current_user)):
+    """Save a Gemini API key to the app config."""
+    if not request.api_key or not request.api_key.strip():
+        raise HTTPException(status_code=400, detail="API key cannot be empty.")
+    config = _load_config()
+    config["gemini_api_key"] = request.api_key.strip()
+    _save_config(config)
+    return {"message": "API key saved successfully.", "configured": True}
+
+@router.get("/settings/api-key/status")
+async def get_api_key_status(user_id: int = Depends(get_current_user)):
+    """Check whether a Gemini API key is configured."""
+    key = get_gemini_api_key()
+    return {
+        "configured": bool(key),
+        "source": "config" if _load_config().get("gemini_api_key") else ("environment" if key else None)
+    }
+
+@router.delete("/settings/api-key")
+async def remove_api_key(user_id: int = Depends(get_current_user)):
+    """Remove the configured Gemini API key from the app config."""
+    config = _load_config()
+    config.pop("gemini_api_key", None)
+    _save_config(config)
+    return {"message": "API key removed.", "configured": bool(os.getenv("GEMINI_API_KEY"))}
+
 
 # --- Concurrency & rate-limiting controls ---
 _RATE_WINDOW_SECONDS = 60
@@ -168,6 +235,11 @@ async def run_scan_logic(scan_id: str, target: str, user_id: int = None, custom_
                             pass
             except Exception:
                 pass
+
+            # Generate security findings for dangerous open ports
+            port_findings = generate_port_findings(result.ports)
+            if port_findings:
+                result.vulnerabilities.extend(port_findings)
         await save_partial_results(result)
 
         # Phase 3: Website Fingerprinting
@@ -226,25 +298,50 @@ async def run_scan_logic(scan_id: str, target: str, user_id: int = None, custom_
                 pass
         await save_partial_results(result)
 
-        # Phase 8: Vulnerability Tests
+        # Phase 8: Vulnerability Tests (Modular Pipeline: V01 - V10)
         if await check_and_handle_aborted(): return
         result.current_phase = "Testing Vulnerabilities"
         await update_scan_status(scan_id, "running", "Testing Vulnerabilities")
 
-        vuln_tasks = [
-            test_xss(target, crawl_data, headers=custom_headers, cookies=custom_cookies),
-            test_sqli(target, crawl_data, headers=custom_headers, cookies=custom_cookies),
-            test_traversal(target, crawl_data, headers=custom_headers, cookies=custom_cookies),
-            test_redirect(target, crawl_data, headers=custom_headers, cookies=custom_cookies),
-            check_sensitive_files(target, headers=custom_headers, cookies=custom_cookies),
-        ]
+        target_url = target if target.startswith("http") else f"https://{target}"
+        endpoints = crawl_data.get("endpoints", [])
+        
+        context = ScannerContext(
+            target_url=target_url,
+            endpoints=endpoints,
+            custom_headers=custom_headers,
+            custom_cookies=custom_cookies
+        )
 
-        vuln_results = await asyncio.gather(*vuln_tasks, return_exceptions=True)
+        try:
+            registry = ScannerRegistry()
+            findings = await registry.run_all(context)
+            for f in findings:
+                result.vulnerabilities.append(f.to_vulnerability_result())
+        except Exception as e:
+            print(f"[ScanPipeline] Modular scanner error: {e}")
+        finally:
+            await context.close()
+
+        # Check for exposed sensitive files (.env, .git, etc.)
+        try:
+            sens_files = await check_sensitive_files(target, headers=custom_headers, cookies=custom_cookies)
+            if sens_files:
+                result.vulnerabilities.extend(sens_files)
+        except Exception as e:
+            print(f"[ScanPipeline] Sensitive files error: {e}")
+
+        # Deduplicate vulnerabilities
+        seen_vulns = set()
+        deduped_vulns = []
+        for v in result.vulnerabilities:
+            vkey = (v.name, v.url)
+            if vkey not in seen_vulns:
+                seen_vulns.add(vkey)
+                deduped_vulns.append(v)
+        result.vulnerabilities = deduped_vulns
+
         if await check_and_handle_aborted(): return
-
-        for vr in vuln_results:
-            if isinstance(vr, list):
-                result.vulnerabilities.extend(vr)
         await save_partial_results(result)
 
         # Phase 9: Calculate Risk Score
@@ -452,9 +549,9 @@ async def generate_ai_remediation(scan_id: str, request: AIRemediationRequest, u
     if not scan or scan.get("user_id") != user_id:
         raise HTTPException(status_code=404, detail="Scan not found")
         
-    api_key = os.getenv("GEMINI_API_KEY")
+    api_key = get_gemini_api_key()
     if not api_key:
-        raise HTTPException(status_code=500, detail="AI Remediation is not configured (Missing API Key).")
+        raise HTTPException(status_code=400, detail="AI Remediation is not configured (Missing API Key). Please configure your Gemini API key in Settings → API Keys.")
         
     if not genai:
         raise HTTPException(status_code=500, detail="Google GenAI library not installed.")
@@ -470,7 +567,7 @@ async def generate_ai_remediation(scan_id: str, request: AIRemediationRequest, u
         Evidence/Payload: {request.evidence}
         """
         
-        response = client.models.generate_content(
+        response = await client.aio.models.generate_content(
             model='gemini-2.5-flash',
             contents=prompt,
             config=types.GenerateContentConfig(
@@ -479,6 +576,129 @@ async def generate_ai_remediation(scan_id: str, request: AIRemediationRequest, u
                 temperature=0.2,
             ),
         )
-        return {"remediation": json.loads(response.text)}
+        return {"remediation": response.parsed.model_dump()}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"AI generation failed: {str(e)}")
+
+
+# --- AI Port Analysis ---
+class PortAnalysisRequest(BaseModel):
+    ports: list[dict]
+
+class PortAnalysisItem(BaseModel):
+    port: int
+    service: str
+    is_safe: bool
+    risk_level: str  # "low", "medium", "high", "critical"
+    description: str
+    how_hackers_exploit: str
+    how_to_close: str
+
+class PortAnalysisResponse(BaseModel):
+    port_analyses: list[PortAnalysisItem]
+    overall_summary: str
+
+@router.post("/scan/{scan_id}/analysis/ports")
+async def analyze_ports_ai(scan_id: str, request: PortAnalysisRequest, user_id: int = Depends(get_current_user)):
+    """AI-powered analysis of open ports: safety, exploitation vectors, and remediation."""
+    scan = await get_scan(scan_id)
+    if not scan or scan.get("user_id") != user_id:
+        raise HTTPException(status_code=404, detail="Scan not found")
+
+    api_key = get_gemini_api_key()
+    if not api_key:
+        raise HTTPException(status_code=400, detail="AI Analysis is not configured (Missing API Key). Please configure your Gemini API key in Settings → API Keys.")
+    if not genai:
+        raise HTTPException(status_code=500, detail="Google GenAI library not installed.")
+
+    try:
+        client = genai.Client(api_key=api_key)
+        ports_summary = "\n".join(
+            [f"Port {p.get('port', '?')}/{p.get('service', 'unknown')} (state: {p.get('state', 'open')}, banner: {p.get('banner', 'N/A')})" for p in request.ports]
+        )
+        prompt = f"""You are a senior network security engineer. Analyze the following open ports discovered during a security scan.
+
+For each port, determine:
+1. Whether it is safe to have open on a public-facing server
+2. The risk level (low, medium, high, critical)
+3. A brief description of the service
+4. How hackers typically exploit this port/service
+5. Step-by-step instructions on how to properly close or secure it
+
+Open Ports:
+{ports_summary}
+
+Provide a thorough analysis for each port and an overall security summary."""
+
+        response = await client.aio.models.generate_content(
+            model='gemini-2.5-flash',
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                response_mime_type="application/json",
+                response_schema=PortAnalysisResponse,
+                temperature=0.2,
+            ),
+        )
+        return {"analysis": response.parsed.model_dump()}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"AI port analysis failed: {str(e)}")
+
+
+# --- AI SSL/TLS Analysis ---
+class SSLAnalysisRequest(BaseModel):
+    ssl_data: dict
+
+class SSLIssueAnalysis(BaseModel):
+    issue: str
+    severity: str  # "low", "medium", "high", "critical"
+    explanation: str
+    how_hackers_exploit: str
+    remediation: str
+
+class SSLAnalysisResponse(BaseModel):
+    is_secure: bool
+    overall_grade: str  # "A+", "A", "B", "C", "D", "F"
+    summary: str
+    issues: list[SSLIssueAnalysis]
+    recommendations: list[str]
+
+@router.post("/scan/{scan_id}/analysis/ssl")
+async def analyze_ssl_ai(scan_id: str, request: SSLAnalysisRequest, user_id: int = Depends(get_current_user)):
+    """AI-powered analysis of SSL/TLS configuration: security assessment and remediation."""
+    scan = await get_scan(scan_id)
+    if not scan or scan.get("user_id") != user_id:
+        raise HTTPException(status_code=404, detail="Scan not found")
+
+    api_key = get_gemini_api_key()
+    if not api_key:
+        raise HTTPException(status_code=400, detail="AI Analysis is not configured (Missing API Key). Please configure your Gemini API key in Settings → API Keys.")
+    if not genai:
+        raise HTTPException(status_code=500, detail="Google GenAI library not installed.")
+
+    try:
+        client = genai.Client(api_key=api_key)
+        ssl_info = json.dumps(request.ssl_data, indent=2, default=str)
+        prompt = f"""You are a senior application security engineer specializing in cryptography and TLS. Analyze the following SSL/TLS scan results from a web application security assessment.
+
+SSL/TLS Scan Data:
+{ssl_info}
+
+Provide:
+1. Whether the SSL/TLS configuration is secure overall
+2. An overall letter grade (A+ through F)
+3. A summary of the security posture
+4. For each issue found: the issue name, severity, detailed explanation, how hackers exploit it, and specific remediation steps
+5. General recommendations for improving SSL/TLS security"""
+
+        response = await client.aio.models.generate_content(
+            model='gemini-2.5-flash',
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                response_mime_type="application/json",
+                response_schema=SSLAnalysisResponse,
+                temperature=0.2,
+            ),
+        )
+        return {"analysis": response.parsed.model_dump()}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"AI SSL analysis failed: {str(e)}")

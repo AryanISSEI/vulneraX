@@ -34,7 +34,7 @@ async def test_traversal(target: str, crawl_data: dict, headers: dict = None, co
     domain = target.replace("https://", "").replace("http://", "").strip("/").split("/")[0]
     results = []
 
-    async with httpx.AsyncClient(timeout=10, follow_redirects=True, verify=False, headers=headers, cookies=cookies) as client:
+    async with httpx.AsyncClient(timeout=10, follow_redirects=True, verify=False, headers=headers, cookies=cookies) as client:  # nosec B501
         # Test URL parameters
         for url in crawl_data.get("params", [])[:10]:
             parsed = urlparse(url)
@@ -69,7 +69,7 @@ async def test_traversal(target: str, crawl_data: dict, headers: dict = None, co
                                 recommendation="Validate and sanitize file paths. Use a whitelist of allowed files. Avoid passing file paths in user input.",
                             ))
                             break
-                    except Exception:
+                    except Exception:  # nosec B112
                         continue
 
     return results

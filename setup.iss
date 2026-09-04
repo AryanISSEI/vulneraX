@@ -1,6 +1,6 @@
 [Setup]
 AppName=VulneraX
-AppVersion=1.0
+AppVersion=0.4
 AppPublisher=VulneraX Security
 AppPublisherURL=https://vulnerax.com
 DefaultDirName={autopf}\VulneraX

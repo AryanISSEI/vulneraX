@@ -10,7 +10,7 @@ const client = axios.create({
 
 client.interceptors.request.use(
   (config) => {
-    const token = localStorage.getItem('vulnerax_token');
+    const token = localStorage.getItem('vulnerax_token') || sessionStorage.getItem('vulnerax_token');
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
@@ -24,6 +24,7 @@ client.interceptors.response.use(
   (error) => {
     if (error.response?.status === 401) {
       localStorage.removeItem('vulnerax_token');
+      sessionStorage.removeItem('vulnerax_token');
       if (window.location.pathname !== '/login') {
         window.location.href = '/login';
       }
@@ -34,8 +35,8 @@ client.interceptors.response.use(
   }
 );
 
-export const login = async (username, password) => {
-  return client.post('/auth/login', { username, password });
+export const login = async (username, password, remember_me = false) => {
+  return client.post('/auth/login', { username, password, remember_me });
 };
 
 export const register = async (username, email, password) => {
@@ -97,6 +98,27 @@ export const generateAIRemediation = async (scanId, title, description, evidence
     vulnerability_description: description,
     evidence: evidence
   });
+};
+
+export const analyzePortsAI = async (scanId, ports) => {
+  return client.post(`/scan/${scanId}/analysis/ports`, { ports });
+};
+
+export const analyzeSSLAI = async (scanId, sslData) => {
+  return client.post(`/scan/${scanId}/analysis/ssl`, { ssl_data: sslData });
+};
+
+// --- API Key Management ---
+export const saveApiKey = async (apiKey) => {
+  return client.post('/settings/api-key', { api_key: apiKey });
+};
+
+export const getApiKeyStatus = async () => {
+  return client.get('/settings/api-key/status');
+};
+
+export const removeApiKey = async () => {
+  return client.delete('/settings/api-key');
 };
 
 export default client;

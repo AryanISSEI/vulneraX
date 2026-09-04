@@ -77,7 +77,7 @@ def build_pyinstaller(onefile=False):
     
     if os.path.isfile(spec_file):
         # Use existing spec file
-        cmd = f'"{sys.executable}" -m PyInstaller "{spec_file}" --noconfirm'
+        cmd = f'"{sys.executable}" -m PyInstaller "{spec_file}" --noconfirm --distpath "{DIST_DIR}"'
     else:
         # Generate from scratch
         cmd_parts = [
@@ -106,6 +106,9 @@ def build_pyinstaller(onefile=False):
             "--hidden-import=sqlalchemy.dialects.sqlite",
             "--hidden-import=engineio.async_drivers.aiohttp",
             "--hidden-import=webview",
+            "--hidden-import=google",
+            "--hidden-import=google.genai",
+            "--hidden-import=pydantic",
             f'--distpath "{DIST_DIR}"',
             f'--workpath "{os.path.join(PROJECT_ROOT, "build", "pyinstaller")}"',
             f'--specpath "{PROJECT_ROOT}"',

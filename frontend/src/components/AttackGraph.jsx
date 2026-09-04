@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState, useCallback } from 'react';
 import {
   ReactFlow,
   MiniMap,
@@ -7,12 +7,49 @@ import {
   useNodesState,
   useEdgesState,
   MarkerType,
+  Panel,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
+import dagre from '@dagrejs/dagre';
+import { motion, AnimatePresence } from 'framer-motion';
+import { ShieldAlert, Wifi, Lock, Globe, X, AlertTriangle, ShieldCheck } from 'lucide-react';
+
+const NODE_WIDTH = 180;
+const NODE_HEIGHT = 70;
+
+function getLayoutedElements(nodes, edges, direction = 'TB') {
+  const g = new dagre.graphlib.Graph();
+  g.setDefaultEdgeLabel(() => ({}));
+  g.setGraph({ rankdir: direction, nodesep: 60, ranksep: 100, edgesep: 30 });
+
+  nodes.forEach((node) => {
+    g.setNode(node.id, { width: node.width || NODE_WIDTH, height: node.height || NODE_HEIGHT });
+  });
+
+  edges.forEach((edge) => {
+    g.setEdge(edge.source, edge.target);
+  });
+
+  dagre.layout(g);
+
+  const layoutedNodes = nodes.map((node) => {
+    const nodeWithPosition = g.node(node.id);
+    return {
+      ...node,
+      position: {
+        x: nodeWithPosition.x - (node.width || NODE_WIDTH) / 2,
+        y: nodeWithPosition.y - (node.height || NODE_HEIGHT) / 2,
+      },
+    };
+  });
+
+  return { nodes: layoutedNodes, edges };
+}
 
 export default function AttackGraph({ scanResult }) {
   const [nodes, setNodes, onNodesChange] = useNodesState([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState([]);
+  const [selectedNode, setSelectedNode] = useState(null);
 
   useMemo(() => {
     if (!scanResult) return;
@@ -20,18 +57,18 @@ export default function AttackGraph({ scanResult }) {
     const newNodes = [];
     const newEdges = [];
 
-    // Target Node (Root)
-    const targetNodeId = 'target';
+    // ── Target Node (Root) ──
     newNodes.push({
-      id: targetNodeId,
-      position: { x: 400, y: 50 },
+      id: 'target',
       data: { 
         label: (
           <div className="text-center font-bold px-3 py-1">
             <div className="text-xs uppercase tracking-widest text-rose-300 font-mono">TARGET APEX</div>
             <div className="text-sm font-black text-white">{scanResult.target}</div>
           </div>
-        ) 
+        ),
+        nodeType: 'target',
+        details: { target: scanResult.target },
       },
       style: {
         background: 'linear-gradient(135deg, rgba(244, 63, 94, 0.35), rgba(139, 92, 246, 0.35))',
@@ -63,7 +100,9 @@ export default function AttackGraph({ scanResult }) {
                     </div>
                     <div className="text-xs font-bold text-white truncate max-w-[140px]">{vuln.name}</div>
                   </div>
-               )
+               ),
+               nodeType: 'vulnerability',
+               details: vuln
             },
             style: {
               background: 'rgba(18, 15, 36, 0.85)',
@@ -77,7 +116,7 @@ export default function AttackGraph({ scanResult }) {
 
          newEdges.push({
            id: `e-target-${vulnNodeId}`,
-           source: targetNodeId,
+           source: 'target',
            target: vulnNodeId,
            animated: true,
            style: { stroke: color, strokeWidth: 2 },
@@ -89,10 +128,89 @@ export default function AttackGraph({ scanResult }) {
        });
     }
 
-    // Ports
-    if (scanResult.ports && scanResult.ports.length > 0) {
+    // ── Header Security Node ──
+    if (scanResult.headers) {
+      const headers = scanResult.headers;
+      const missingHeaders = [];
+      const criticalHeaders = ['Content-Security-Policy', 'X-Frame-Options', 'Strict-Transport-Security', 'X-Content-Type-Options'];
+      criticalHeaders.forEach(h => {
+        const found = Object.keys(headers).find(k => k.toLowerCase() === h.toLowerCase());
+        if (!found) missingHeaders.push(h);
+      });
+      const headerColor = missingHeaders.length === 0 ? '#10b981' : missingHeaders.length <= 2 ? '#f59e0b' : '#ef4444';
+
+      newNodes.push({
+        id: 'headers',
+        data: {
+          label: (
+            <div className="text-center">
+              <div className="text-[10px] font-bold uppercase tracking-wider" style={{ color: headerColor }}>Headers</div>
+              <div className="text-xs text-white">{Object.keys(headers).length} present</div>
+              {missingHeaders.length > 0 && (
+                <div className="text-[10px] text-amber-400">{missingHeaders.length} missing</div>
+              )}
+            </div>
+          ),
+          nodeType: 'headers',
+          details: { present: headers, missing: missingHeaders },
+        },
+        style: {
+          background: `${headerColor}10`,
+          border: `1px solid ${headerColor}66`,
+          borderRadius: '12px',
+          padding: '10px',
+          color: '#fff',
+          width: 140,
+        },
+      });
+
+      newEdges.push({
+        id: 'e-target-headers',
+        source: 'target',
+        target: 'headers',
+        style: { stroke: headerColor },
+        markerEnd: { type: MarkerType.ArrowClosed, color: headerColor },
+      });
+    }
+
+    // ── Port Nodes ──
+    const HIGH_RISK_PORTS = [21, 23, 445, 1433, 3306, 3389, 5432, 6379, 27017];
+    if (scanResult.ports?.length > 0) {
+      // Group ports: create a parent "Ports" cluster node
+      newNodes.push({
+        id: 'ports-cluster',
+        data: {
+          label: (
+            <div className="text-center">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-cyan-400">Open Ports</div>
+              <div className="text-xs text-white">{scanResult.ports.length} discovered</div>
+            </div>
+          ),
+          nodeType: 'cluster',
+        },
+        style: {
+          background: 'rgba(6, 182, 212, 0.05)',
+          border: '1px solid rgba(6, 182, 212, 0.3)',
+          borderRadius: '12px',
+          padding: '10px',
+          color: '#fff',
+          width: 140,
+        },
+      });
+
+      newEdges.push({
+        id: 'e-target-ports',
+        source: 'target',
+        target: 'ports-cluster',
+        style: { stroke: 'rgba(6, 182, 212, 0.4)' },
+        markerEnd: { type: MarkerType.ArrowClosed, color: '#06b6d4' },
+      });
+
       scanResult.ports.forEach((port, index) => {
+        const isRisky = HIGH_RISK_PORTS.includes(port.port);
+        const portColor = isRisky ? '#ef4444' : '#10b981';
         const portNodeId = `port-${index}`;
+
         newNodes.push({
            id: portNodeId,
            position: { x: 680 + (index * 140), y: 160 },
@@ -102,7 +220,9 @@ export default function AttackGraph({ scanResult }) {
                   <div className="font-bold text-white">Port {port.port}</div>
                   <div className="text-[10px] font-mono text-purple-300">{port.service || 'open'}</div>
                 </div>
-             )
+             ),
+             nodeType: 'port',
+             details: port
            },
            style: {
              background: 'rgba(139, 92, 246, 0.15)',
@@ -118,19 +238,100 @@ export default function AttackGraph({ scanResult }) {
              boxShadow: '0 0 15px rgba(139, 92, 246, 0.25)',
            }
         });
-        
+
         newEdges.push({
-          id: `e-target-${portNodeId}`,
-          source: targetNodeId,
+          id: `e-ports-${portNodeId}`,
+          source: 'ports-cluster',
           target: portNodeId,
           style: { stroke: 'rgba(139, 92, 246, 0.5)', strokeWidth: 1.5 },
         });
       });
     }
 
-    setNodes(newNodes);
-    setEdges(newEdges);
+    // ── Vulnerability Nodes ──
+    if (scanResult.vulnerabilities?.length > 0) {
+      newNodes.push({
+        id: 'vulns-cluster',
+        data: {
+          label: (
+            <div className="text-center">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-red-400">Vulnerabilities</div>
+              <div className="text-xs text-white">{scanResult.vulnerabilities.length} found</div>
+            </div>
+          ),
+          nodeType: 'cluster',
+        },
+        style: {
+          background: 'rgba(239, 68, 68, 0.05)',
+          border: '1px solid rgba(239, 68, 68, 0.3)',
+          borderRadius: '12px',
+          padding: '10px',
+          color: '#fff',
+          width: 140,
+        },
+      });
+
+      newEdges.push({
+        id: 'e-target-vulns',
+        source: 'target',
+        target: 'vulns-cluster',
+        style: { stroke: '#ef4444' },
+        markerEnd: { type: MarkerType.ArrowClosed, color: '#ef4444' },
+        animated: true,
+      });
+
+      scanResult.vulnerabilities.forEach((vuln, index) => {
+        const vulnNodeId = `vuln-${index}`;
+        let color = '#3b82f6';
+        if (vuln.severity === 'high') color = '#ef4444';
+        if (vuln.severity === 'medium') color = '#eab308';
+        if (vuln.severity === 'critical') color = '#991b1b';
+
+        newNodes.push({
+          id: vulnNodeId,
+          data: {
+            label: (
+              <div className="text-center">
+                <div className="font-semibold text-[10px] uppercase tracking-wider" style={{ color }}>{vuln.severity}</div>
+                <div className="text-xs truncate max-w-[140px] text-white">{vuln.name}</div>
+              </div>
+            ),
+            nodeType: 'vulnerability',
+            details: vuln,
+          },
+          style: {
+            background: `${color}15`,
+            border: `1px solid ${color}50`,
+            borderRadius: '10px',
+            padding: '10px',
+            color: '#fff',
+            width: 160,
+          },
+          width: 160,
+        });
+
+        newEdges.push({
+          id: `e-vulns-${vulnNodeId}`,
+          source: 'vulns-cluster',
+          target: vulnNodeId,
+          style: { stroke: color },
+          animated: vuln.severity === 'critical' || vuln.severity === 'high',
+          markerEnd: { type: MarkerType.ArrowClosed, color },
+        });
+      });
+    }
+
+    // Apply dagre layout
+    const { nodes: layoutedNodes, edges: layoutedEdges } = getLayoutedElements(newNodes, newEdges, 'TB');
+    setNodes(layoutedNodes);
+    setEdges(layoutedEdges);
   }, [scanResult, setNodes, setEdges]);
+
+  const onNodeClick = useCallback((event, node) => {
+    if (node.data.nodeType !== 'cluster') {
+      setSelectedNode(node);
+    }
+  }, []);
 
   if (!scanResult) {
     return (
@@ -141,19 +342,176 @@ export default function AttackGraph({ scanResult }) {
   }
 
   return (
-    <div style={{ width: '100%', height: '100%' }}>
+    <div style={{ width: '100%', height: '100%' }} className="relative">
       <ReactFlow
         nodes={nodes}
         edges={edges}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
+        onNodeClick={onNodeClick}
         fitView
         colorMode="dark"
+        minZoom={0.3}
+        maxZoom={2}
       >
         <Controls />
-        <MiniMap nodeStrokeWidth={3} zoomable pannable />
+        <MiniMap nodeStrokeWidth={3} zoomable pannable className="!bg-background/80 !border-border !rounded-lg" />
         <Background variant="dots" gap={16} size={1.2} color="rgba(244, 63, 94, 0.2)" />
+        
+        {/* Legend */}
+        <Panel position="top-right">
+          <div className="bg-background/90 backdrop-blur-md border border-border rounded-xl p-3 text-xs space-y-1.5 shadow-lg">
+            <div className="font-bold text-foreground mb-2 text-[10px] uppercase tracking-wider">Legend</div>
+            <div className="flex items-center gap-2">
+              <span className="w-3 h-3 rounded-full bg-cyan-500/30 border border-cyan-500"></span>
+              <span className="text-muted-foreground">Target / Ports</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="w-3 h-3 rounded-full bg-red-500/30 border border-red-500"></span>
+              <span className="text-muted-foreground">Vulnerabilities / Risk</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="w-3 h-3 rounded-full bg-emerald-500/30 border border-emerald-500"></span>
+              <span className="text-muted-foreground">Secure / Safe</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="w-3 h-3 rounded-full bg-amber-500/30 border border-amber-500"></span>
+              <span className="text-muted-foreground">Warning</span>
+            </div>
+          </div>
+        </Panel>
       </ReactFlow>
+
+      {/* Node Detail Sidebar */}
+      <AnimatePresence>
+        {selectedNode && (
+          <motion.div
+            initial={{ opacity: 0, x: 20 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: 20 }}
+            className="absolute top-2 right-2 w-72 bg-background/95 backdrop-blur-md border border-border rounded-xl shadow-2xl z-50 overflow-hidden"
+          >
+            <div className="p-4">
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="text-sm font-bold text-foreground capitalize flex items-center gap-2">
+                  {selectedNode.data.nodeType === 'vulnerability' && <ShieldAlert className="h-4 w-4 text-red-400" />}
+                  {selectedNode.data.nodeType === 'port' && <Wifi className="h-4 w-4 text-cyan-400" />}
+                  {selectedNode.data.nodeType === 'ssl' && <Lock className="h-4 w-4 text-amber-400" />}
+                  {selectedNode.data.nodeType === 'headers' && <Globe className="h-4 w-4 text-blue-400" />}
+                  {selectedNode.data.nodeType === 'target' && <Globe className="h-4 w-4 text-cyan-400" />}
+                  {selectedNode.data.nodeType}
+                </h3>
+                <button onClick={() => setSelectedNode(null)} className="p-1 rounded-md hover:bg-foreground/10 transition-colors">
+                  <X className="h-4 w-4 text-muted-foreground" />
+                </button>
+              </div>
+              <div className="space-y-2 text-xs">
+                {selectedNode.data.nodeType === 'target' && (
+                  <div className="p-2 rounded-lg bg-foreground/5 border border-border">
+                    <span className="font-mono text-foreground">{selectedNode.data.details.target}</span>
+                  </div>
+                )}
+                {selectedNode.data.nodeType === 'port' && (
+                  <>
+                    <div className="flex justify-between p-2 rounded-lg bg-foreground/5 border border-border">
+                      <span className="text-muted-foreground">Port</span>
+                      <span className="font-mono font-bold text-foreground">{selectedNode.data.details.port}</span>
+                    </div>
+                    <div className="flex justify-between p-2 rounded-lg bg-foreground/5 border border-border">
+                      <span className="text-muted-foreground">Service</span>
+                      <span className="font-mono text-foreground">{selectedNode.data.details.service || 'unknown'}</span>
+                    </div>
+                    <div className="flex justify-between p-2 rounded-lg bg-foreground/5 border border-border">
+                      <span className="text-muted-foreground">State</span>
+                      <span className="text-emerald-500 font-semibold">{selectedNode.data.details.state || 'open'}</span>
+                    </div>
+                    {selectedNode.data.details.banner && (
+                      <div className="p-2 rounded-lg bg-foreground/5 border border-border">
+                        <span className="text-muted-foreground block mb-1">Banner</span>
+                        <span className="font-mono text-foreground text-[10px] break-all">{selectedNode.data.details.banner}</span>
+                      </div>
+                    )}
+                  </>
+                )}
+                {selectedNode.data.nodeType === 'vulnerability' && (
+                  <>
+                    <div className="p-2 rounded-lg bg-foreground/5 border border-border">
+                      <span className="font-semibold text-foreground">{selectedNode.data.details.name}</span>
+                    </div>
+                    <div className="flex justify-between p-2 rounded-lg bg-foreground/5 border border-border">
+                      <span className="text-muted-foreground">Severity</span>
+                      <span className={`font-bold uppercase ${
+                        selectedNode.data.details.severity === 'critical' ? 'text-red-600' :
+                        selectedNode.data.details.severity === 'high' ? 'text-red-400' :
+                        selectedNode.data.details.severity === 'medium' ? 'text-amber-400' : 'text-blue-400'
+                      }`}>{selectedNode.data.details.severity}</span>
+                    </div>
+                    {selectedNode.data.details.description && (
+                      <div className="p-2 rounded-lg bg-foreground/5 border border-border">
+                        <span className="text-muted-foreground block mb-1">Description</span>
+                        <span className="text-foreground/80 text-[11px] leading-relaxed">{selectedNode.data.details.description}</span>
+                      </div>
+                    )}
+                  </>
+                )}
+                {selectedNode.data.nodeType === 'ssl' && (
+                  <>
+                    <div className="flex justify-between p-2 rounded-lg bg-foreground/5 border border-border">
+                      <span className="text-muted-foreground">TLS Version</span>
+                      <span className="font-mono text-foreground">{selectedNode.data.details.tls_version || 'None'}</span>
+                    </div>
+                    {selectedNode.data.details.days_remaining !== undefined && (
+                      <div className="flex justify-between p-2 rounded-lg bg-foreground/5 border border-border">
+                        <span className="text-muted-foreground">Cert Expiry</span>
+                        <span className={`font-bold ${selectedNode.data.details.days_remaining > 30 ? 'text-emerald-500' : 'text-amber-500'}`}>
+                          {selectedNode.data.details.days_remaining} days
+                        </span>
+                      </div>
+                    )}
+                    {selectedNode.data.details.issues?.length > 0 && (
+                      <div className="p-2 rounded-lg bg-destructive/5 border border-destructive/10">
+                        <span className="text-destructive font-bold block mb-1">Issues</span>
+                        {selectedNode.data.details.issues.map((issue, i) => (
+                          <div key={i} className="flex items-start gap-1.5 text-[10px] text-foreground/80 mt-1">
+                            <AlertTriangle className="h-3 w-3 text-amber-500 shrink-0 mt-0.5" />
+                            {typeof issue === 'string' ? issue : issue.description || JSON.stringify(issue)}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
+                {selectedNode.data.nodeType === 'headers' && (
+                  <>
+                    {selectedNode.data.details.missing?.length > 0 && (
+                      <div className="p-2 rounded-lg bg-amber-500/5 border border-amber-500/10">
+                        <span className="text-amber-500 font-bold block mb-1">Missing Headers</span>
+                        {selectedNode.data.details.missing.map((h, i) => (
+                          <div key={i} className="flex items-center gap-1.5 text-[10px] text-foreground/80 mt-1">
+                            <AlertTriangle className="h-3 w-3 text-amber-500 shrink-0" />
+                            {h}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    <div className="p-2 rounded-lg bg-foreground/5 border border-border">
+                      <span className="text-muted-foreground block mb-1">Present Headers</span>
+                      <div className="space-y-0.5 max-h-32 overflow-y-auto">
+                        {Object.keys(selectedNode.data.details.present || {}).map((h, i) => (
+                          <div key={i} className="flex items-center gap-1.5 text-[10px] text-foreground/80">
+                            <ShieldCheck className="h-3 w-3 text-emerald-500 shrink-0" />
+                            {h}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

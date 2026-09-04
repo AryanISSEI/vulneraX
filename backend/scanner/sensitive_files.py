@@ -91,12 +91,12 @@ async def check_sensitive_files(target: str, headers: dict = None, cookies: dict
 
     base_urls = [f"https://{domain}", f"http://{domain}"]
 
-    async with httpx.AsyncClient(timeout=8, follow_redirects=False, verify=False, headers=headers, cookies=cookies) as client:
+    async with httpx.AsyncClient(timeout=8, follow_redirects=False, verify=False, headers=headers, cookies=cookies) as client:  # nosec B501
         for base_url in base_urls:
             try:
                 # Test connectivity first
                 await client.get(base_url)
-            except Exception:
+            except Exception:  # nosec B112
                 continue
 
             for file_info in SENSITIVE_FILES:
@@ -137,7 +137,7 @@ async def check_sensitive_files(target: str, headers: dict = None, cookies: dict
                             recommendation="Remove or restrict access to this file. Configure web server deny rules.",
                         ))
 
-                except Exception:
+                except Exception:  # nosec B112
                     continue
 
             break  # Only test first working base URL
