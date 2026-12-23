@@ -102,7 +102,7 @@ flowchart LR
 | Layer | Technologies |
 |---|---|
 | **Frontend** | React 19, Vite 8, React Router 7, Tailwind CSS 4, Three.js, `@react-three/fiber`, `@react-three/drei`, `@xyflow/react`, `@dagrejs/dagre`, Chart.js, Framer Motion, GSAP, Radix UI, Lucide React, Axios, React Markdown |
-| **Backend** | Python 3.11+, FastAPI, Uvicorn, Pydantic v2, SQLAlchemy 2 (Async), `aiosqlite` (optional `asyncpg` / Alembic), PyJWT, `bcrypt`, `cryptography`, Celery/Redis (optional) |
+| **Backend** | Python 3.11+, FastAPI, Uvicorn, Pydantic v2, SQLAlchemy 2 (Async), `aiosqlite` (optional `asyncpg` / Alembic), PyJWT, `bcrypt`, `cryptography` |
 | **Scanner Engine** | `httpx`, `aiohttp`, `beautifulsoup4`, `python-nmap` (with raw async socket fallback), `dnspython`, `python-whois`, Playwright (optional) |
 | **AI & Reporting** | Google GenAI SDK (`google-genai`, `gemini-2.5-flash`), `fpdf2`, `Jinja2`, `Pillow` |
 | **Desktop & Packaging** | PyWebView (`pywebview`), PyInstaller (`vulnerax.spec`), Inno Setup 6 (`setup.iss`) |
@@ -116,7 +116,7 @@ flowchart LR
 vulnerax/
 ├── backend/
 │   ├── api/                 # auth.py, scan.py, ws_scan.py
-│   ├── core/                # endpoint, evidence, finding, scanner_context, verifier, security, email, celery_app
+│   ├── core/                # endpoint, evidence, finding, scanner_context, verifier, security, email
 │   ├── scanner/             # dns_lookup, port_scanner, banner, fingerprint, headers, cookies,
 │   │                        # ssl_scan, crawler, crawler_playwright, sensitive_files, risk_score, report
 │   ├── scanners/            # base.py, registry.py, and all 15 modular DAST scanners
@@ -125,7 +125,6 @@ vulnerax/
 │   ├── database.py          # SQLAlchemy async models & persistence helpers
 │   ├── models.py            # Pydantic request/response & report schemas
 │   ├── main.py              # FastAPI entrypoint (API + desktop SPA serving)
-│   ├── tasks.py             # Optional Celery task wrapper
 │   ├── create_user.py       # CLI user creator helper
 │   ├── seed_admin.py        # CLI admin credential setter
 │   ├── requirements.txt     # Backend dependencies
@@ -258,7 +257,6 @@ Copy `.env.example` to `backend/.env` (created automatically by `setup.ps1` / `s
 | `SMTP_USERNAME` / `SMTP_PASSWORD` | *(unset)* | SMTP authentication credentials |
 | `FROM_EMAIL` / `REPLY_TO_EMAIL` | *(unset)* | Email headers for password resets |
 | `VULNERAX_BASE_URL` | `http://localhost:5173` | Frontend URL used in password reset links |
-| `REDIS_URL` | `redis://localhost:6379/0` | Optional Celery/Redis broker URL |
 
 ---
 

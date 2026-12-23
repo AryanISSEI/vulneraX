@@ -33,7 +33,6 @@ a = Analysis(
         (os.path.join(PROJECT_ROOT, 'backend', 'main.py'), 'backend'),
         (os.path.join(PROJECT_ROOT, 'backend', 'database.py'), 'backend'),
         (os.path.join(PROJECT_ROOT, 'backend', 'models.py'), 'backend'),
-        (os.path.join(PROJECT_ROOT, 'backend', 'tasks.py'), 'backend'),
     ],
     hiddenimports=[
         # Uvicorn internals

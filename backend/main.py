@@ -90,10 +90,6 @@ if IS_DESKTOP and os.path.isdir(FRONTEND_DIST):
     async def favicon():
         return FileResponse(os.path.join(FRONTEND_DIST, "favicon.svg"))
 
-    @app.get("/icons.svg")
-    async def icons():
-        return FileResponse(os.path.join(FRONTEND_DIST, "icons.svg"))
-
     # SPA catch-all: serve index.html for any non-API, non-static route
     # This MUST be defined after all API routes
     @app.get("/{full_path:path}")
