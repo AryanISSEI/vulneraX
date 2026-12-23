@@ -62,6 +62,10 @@ export const getMe = async () => {
   return client.get('/auth/me');
 };
 
+export const updateProfile = async (username, email) => {
+  return client.put('/auth/profile', { username, email });
+};
+
 export const startScan = async (target, headers = null, cookies = null) => {
   return client.post('/scan', { target, headers, cookies });
 };

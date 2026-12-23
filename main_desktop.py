@@ -180,7 +180,7 @@ class DesktopAPI:
         import platform
         return {
             "app_name": "VulneraX",
-            "version": "0.3",
+            "version": "2.3.1",
             "platform": platform.system(),
             "platform_version": platform.version(),
             "python_version": platform.python_version(),

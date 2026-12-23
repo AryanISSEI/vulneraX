@@ -70,7 +70,7 @@ export default function CyberOrb3D({
       renderer.setSize(dimensions.width, dimensions.height);
       renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
       mount.appendChild(renderer.domElement);
-    } catch (e) {
+    } catch {
       // Fallback for headless environments without WebGL
       return;
     }

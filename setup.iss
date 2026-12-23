@@ -1,18 +1,24 @@
 [Setup]
 AppName=VulneraX
-AppVersion=0.4
+AppVersion=2.3.1
 AppPublisher=VulneraX Security
-AppPublisherURL=https://vulnerax.com
+AppPublisherURL=https://github.com/AryanISSEI/vulneraX
 DefaultDirName={autopf}\VulneraX
 DefaultGroupName=VulneraX
 DisableProgramGroupPage=yes
-; Output setup file name and icon
-OutputDir=C:\Users\ISSEI\vulnerax\dist
+; Portable relative paths (resolved from this script's directory)
+OutputDir=dist
 OutputBaseFilename=VulneraX_Setup
-SetupIconFile=C:\Users\ISSEI\vulnerax\vulnerax.ico
+SetupIconFile=vulnerax.ico
+UninstallDisplayIcon={app}\VulneraX.exe
+WizardStyle=modern
 Compression=lzma2
 SolidCompression=yes
-ArchitecturesInstallIn64BitMode=x64
+ArchitecturesInstallIn64BitMode=x64compatible
+VersionInfoVersion=2.3.1.0
+VersionInfoCompany=VulneraX Security
+VersionInfoDescription=VulneraX Desktop Security Assessment Platform
+VersionInfoProductVersion=2.3.1
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -21,9 +27,8 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
 [Files]
-Source: "C:\Users\ISSEI\vulnerax\dist\VulneraX\VulneraX.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "C:\Users\ISSEI\vulnerax\dist\VulneraX\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
-; Note: Don't use "Flags: ignoreversion" on any shared system files
+Source: "dist\VulneraX\VulneraX.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "dist\VulneraX\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\VulneraX"; Filename: "{app}\VulneraX.exe"; IconFilename: "{app}\VulneraX.exe"

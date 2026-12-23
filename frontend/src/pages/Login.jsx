@@ -1,24 +1,14 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { login } from '../api/client';
-import { Lock, Sun, Moon, CheckCircle2, XCircle } from 'lucide-react';
+import { Lock, Sun, Moon } from 'lucide-react';
 import { useTheme } from '../components/ThemeProvider';
-import { useAuth } from '../lib/AuthContext';
 import Logo from '../components/Logo';
 import CyberOrb3D from '../components/CyberOrb3D';
 
-const PASSWORD_RULES = [
-  { label: 'At least 8 characters', test: (p) => p.length >= 8 },
-  { label: 'One uppercase letter', test: (p) => /[A-Z]/.test(p) },
-  { label: 'One lowercase letter', test: (p) => /[a-z]/.test(p) },
-  { label: 'One digit', test: (p) => /[0-9]/.test(p) },
-  { label: 'One special character', test: (p) => /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?~`]/.test(p) },
-];
-
 export default function Login() {
   const { theme, toggleTheme } = useTheme();
-  const { setUser } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(true);

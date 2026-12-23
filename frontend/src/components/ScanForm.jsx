@@ -20,14 +20,14 @@ export default function ScanForm({ onScan, isScanning }) {
 
       try {
         if (headers.trim()) parsedHeaders = JSON.parse(headers);
-      } catch (err) {
+      } catch {
         alert("Invalid JSON format in Headers. Please provide valid JSON.");
         return;
       }
 
       try {
         if (cookies.trim()) parsedCookies = JSON.parse(cookies);
-      } catch (err) {
+      } catch {
         alert("Invalid JSON format in Cookies. Please provide valid JSON.");
         return;
       }

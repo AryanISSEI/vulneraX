@@ -1,6 +1,6 @@
 import React from 'react';
 
-export default function SectionHeader({ eyebrow, title, description, subtitle, icon: Icon, color = "rose", action = null }) {
+export default function SectionHeader({ eyebrow, title, description, subtitle, icon: Icon, action = null }) {
   const desc = description || subtitle;
   
   return (

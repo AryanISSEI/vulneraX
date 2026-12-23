@@ -169,49 +169,98 @@ export default function PortTable({ ports = [], scanId }) {
         <div className="mt-6">
           <AnimatePresence mode="wait">
             {viewMode === 'grid' ? (
-              <motion.div 
+              <motion.div
                 key="grid"
                 initial={{ opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -10 }}
-                className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4"
+                className="space-y-4"
               >
-                {filteredPorts.length === 0 ? (
-                  <div className="col-span-full py-12 text-center text-xs font-mono text-muted-foreground border border-dashed border-rose-500/20 rounded-2xl">
-                    No ports match active filter parameters.
-                  </div>
-                ) : (
-                  filteredPorts.map((port, i) => {
-                    const isRisky = HIGH_RISK_PORTS.includes(port.port);
-                    const analysis = getPortAnalysis(port.port);
-                    return (
-                      <div 
-                        key={`${port.port}-${i}`}
-                        onClick={() => analysis && setExpandedPort(expandedPort === port.port ? null : port.port)}
-                        className={`p-4 rounded-2xl border transition-all hover:-translate-y-1 flex flex-col items-center text-center gap-2 ${
-                          analysis ? 'cursor-pointer' : ''
-                        } ${
-                          isRisky ? 'bg-destructive/10 border-destructive/30 hover:shadow-[0_0_20px_rgba(244,63,94,0.3)]' : 'bg-white/5 border-rose-500/20 hover:border-purple-500/50 hover:shadow-[0_0_20px_rgba(139,92,246,0.2)]'
-                        }`}
-                      >
-                        <div className={`p-3 rounded-2xl ${isRisky ? 'bg-destructive/15 text-rose-400' : 'bg-purple-500/15 text-purple-300'}`}>
-                          {isRisky ? <ShieldAlert className="w-5 h-5" /> : <Wifi className="w-5 h-5" />}
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+                  {filteredPorts.length === 0 ? (
+                    <div className="col-span-full py-12 text-center text-xs font-mono text-muted-foreground border border-dashed border-rose-500/20 rounded-2xl">
+                      No ports match active filter parameters.
+                    </div>
+                  ) : (
+                    filteredPorts.map((port, i) => {
+                      const isRisky = HIGH_RISK_PORTS.includes(port.port);
+                      const analysis = getPortAnalysis(port.port);
+                      return (
+                        <div
+                          key={`${port.port}-${i}`}
+                          onClick={() => analysis && setExpandedPort(expandedPort === port.port ? null : port.port)}
+                          className={`p-4 rounded-2xl border transition-all hover:-translate-y-1 flex flex-col items-center text-center gap-2 ${
+                            analysis ? 'cursor-pointer' : ''
+                          } ${
+                            expandedPort === port.port ? 'ring-2 ring-violet-400' : ''
+                          } ${
+                            isRisky ? 'bg-destructive/10 border-destructive/30 hover:shadow-[0_0_20px_rgba(244,63,94,0.3)]' : 'bg-white/5 border-rose-500/20 hover:border-purple-500/50 hover:shadow-[0_0_20px_rgba(139,92,246,0.2)]'
+                          }`}
+                        >
+                          <div className={`p-3 rounded-2xl ${isRisky ? 'bg-destructive/15 text-rose-400' : 'bg-purple-500/15 text-purple-300'}`}>
+                            {isRisky ? <ShieldAlert className="w-5 h-5" /> : <Wifi className="w-5 h-5" />}
+                          </div>
+                          <h4 className="font-mono text-xl font-black text-foreground">{port.port}</h4>
+                          <div className="text-xs font-mono font-bold text-rose-300 uppercase tracking-wider">{port.service || 'unknown'}</div>
+                          {analysis ? (
+                            <div className={`text-[9px] font-mono font-bold uppercase tracking-widest px-2.5 py-0.5 rounded-full border ${getRiskColor(analysis.risk_level)}`}>
+                              {analysis.is_safe ? '✓ Safe' : `⚠ ${analysis.risk_level}`}
+                            </div>
+                          ) : (
+                            <div className={`text-[9px] font-mono font-bold uppercase tracking-widest px-2.5 py-0.5 rounded-full ${isRisky ? 'bg-destructive/20 text-rose-300 border border-destructive/30' : 'bg-purple-500/15 text-purple-300 border border-purple-500/30'}`}>
+                              {isRisky ? 'High Risk' : 'Standard'}
+                            </div>
+                          )}
                         </div>
-                        <h4 className="font-mono text-xl font-black text-foreground">{port.port}</h4>
-                        <div className="text-xs font-mono font-bold text-rose-300 uppercase tracking-wider">{port.service || 'unknown'}</div>
-                        {analysis ? (
-                          <div className={`text-[9px] font-mono font-bold uppercase tracking-widest px-2.5 py-0.5 rounded-full border ${getRiskColor(analysis.risk_level)}`}>
-                            {analysis.is_safe ? '✓ Safe' : `⚠ ${analysis.risk_level}`}
+                      );
+                    })
+                  )}
+                </div>
+
+                {/* Expanded AI Analysis Detail for Grid View */}
+                <AnimatePresence>
+                  {expandedPort !== null && getPortAnalysis(expandedPort) && (() => {
+                    const analysis = getPortAnalysis(expandedPort);
+                    return (
+                      <motion.div
+                        initial={{ opacity: 0, height: 0 }}
+                        animate={{ opacity: 1, height: 'auto' }}
+                        exit={{ opacity: 0, height: 0 }}
+                        className="p-4 rounded-2xl bg-white/5 border border-violet-500/30"
+                      >
+                        <div className="flex items-center justify-between mb-3">
+                          <span className="text-xs font-mono font-bold uppercase tracking-wider text-violet-300">
+                            AI Analysis — Port {analysis.port} ({analysis.service})
+                          </span>
+                          <button
+                            onClick={() => setExpandedPort(null)}
+                            className="text-[10px] font-mono text-muted-foreground hover:text-foreground"
+                          >
+                            Close
+                          </button>
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                          <div className="p-3 rounded-lg bg-black/20 border border-white/5">
+                            <h5 className="text-[10px] font-mono font-bold uppercase tracking-wider text-rose-300 mb-2">Description</h5>
+                            <p className="text-xs text-foreground/80 leading-relaxed font-mono">{analysis.description}</p>
                           </div>
-                        ) : (
-                          <div className={`text-[9px] font-mono font-bold uppercase tracking-widest px-2.5 py-0.5 rounded-full ${isRisky ? 'bg-destructive/20 text-rose-300 border border-destructive/30' : 'bg-purple-500/15 text-purple-300 border border-purple-500/30'}`}>
-                            {isRisky ? 'High Risk' : 'Standard'}
+                          <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/20">
+                            <h5 className="text-[10px] font-mono font-bold uppercase tracking-wider text-destructive mb-2 flex items-center gap-1">
+                              <AlertTriangle className="h-3 w-3" /> How Hackers Exploit It
+                            </h5>
+                            <p className="text-xs text-foreground/80 leading-relaxed font-mono">{analysis.how_hackers_exploit}</p>
                           </div>
-                        )}
-                      </div>
+                          <div className="p-3 rounded-lg bg-purple-500/10 border border-purple-500/20">
+                            <h5 className="text-[10px] font-mono font-bold uppercase tracking-wider text-purple-300 mb-2 flex items-center gap-1">
+                              <ShieldCheck className="h-3 w-3" /> How to Close / Secure
+                            </h5>
+                            <p className="text-xs text-foreground/80 leading-relaxed font-mono">{analysis.how_to_close}</p>
+                          </div>
+                        </div>
+                      </motion.div>
                     );
-                  })
-                )}
+                  })()}
+                </AnimatePresence>
               </motion.div>
             ) : (
               <motion.div 

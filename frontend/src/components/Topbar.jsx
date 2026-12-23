@@ -1,5 +1,5 @@
 import React from 'react';
-import { NavLink, Link, useNavigate } from 'react-router-dom';
+import { NavLink, Link } from 'react-router-dom';
 import { useAuth } from '../lib/AuthContext';
 import { useTheme } from './ThemeProvider';
 import Logo from './Logo';
@@ -7,13 +7,13 @@ import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { LogOut, User, Sun, Moon } from 'lucide-react';
 
 export default function Topbar() {
-  const { user, logout } = useAuth();
+  const { logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
-  const navigate = useNavigate();
 
   const menuItems = [
     { id: 'home', label: 'Home', path: '/' },
     { id: 'scanner', label: 'Scanner', path: '/scanner' },
+    { id: 'active-scans', label: 'Active Scans', path: '/websites' },
     { id: 'database', label: 'Database', path: '/database' },
     { id: 'settings', label: 'Settings', path: '/settings' },
   ];

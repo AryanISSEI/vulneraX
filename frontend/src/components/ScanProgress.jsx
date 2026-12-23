@@ -1,6 +1,5 @@
 import React from 'react';
 import { Loader2, CheckCircle2, Zap, XCircle } from 'lucide-react';
-import CyberOrb3D from './CyberOrb3D';
 
 const PHASES = [
   'DNS Lookup',

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import ScanForm from '../components/ScanForm';
 import ScanProgress from '../components/ScanProgress';
 import QuickInfo from '../components/QuickInfo';
@@ -36,6 +37,8 @@ export default function Dashboard() {
   const pollRef = useRef(null);
   const wsRef = useRef(null);
   const containerRef = useRef(null);
+  const [searchParams] = useSearchParams();
+  const queryScanId = searchParams.get('scan');
 
   const handleAbortRequest = () => {
     if (!scanId && !isScanning) return;
@@ -66,7 +69,9 @@ export default function Dashboard() {
       try {
         const { data: results } = await getScanResults(scanId);
         if (results) setScanResult(results);
-      } catch (err) {}
+      } catch {
+        // Ignore fetch failure after abort
+      }
     }
 
     localStorage.setItem('vulnerax_active_scan', JSON.stringify({
@@ -94,9 +99,6 @@ export default function Dashboard() {
 
   // Restore active scan from URL query or localStorage and cleanup polling on unmount
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const queryScanId = params.get('scan');
-
     if (queryScanId) {
       getScanStatus(queryScanId)
         .then(({ data: statusData }) => {
@@ -168,7 +170,7 @@ export default function Dashboard() {
       if (pollRef.current) clearInterval(pollRef.current);
       if (wsRef.current) wsRef.current.disconnect();
     };
-  }, []);
+  }, [queryScanId]);
 
   // Setup WebSocket when scanning starts
   useEffect(() => {
@@ -236,7 +238,9 @@ export default function Dashboard() {
           try {
             const { data: results } = await getScanResults(id);
             if (results) setScanResult(results);
-          } catch (e) {}
+          } catch {
+            // Ignore partial result fetch error on abort
+          }
         } else if (status.status === 'error') {
           clearInterval(pollRef.current);
           pollRef.current = null;
@@ -451,7 +455,7 @@ export default function Dashboard() {
             {activeTab === 'web' && (
               <div className="space-y-8">
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 gsap-stagger-item">
-                  <HeadersPanel headers={scanResult?.headers || {}} />
+                  <HeadersPanel headers={scanResult?.headers || []} />
                   <CookiePanel cookies={scanResult?.cookies || []} />
                 </div>
               </div>

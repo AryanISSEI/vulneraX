@@ -34,6 +34,10 @@ class UpdatePasswordRequest(BaseModel):
     current_password: str
     new_password: str
 
+class UpdateProfileRequest(BaseModel):
+    username: str
+    email: str
+
 @router.post("/register", response_model=Token)
 async def register(user: UserAuth):
     # Validate password strength
@@ -143,3 +147,34 @@ async def get_me(user_id: int = Depends(get_current_user)):
         if not user:
             raise HTTPException(status_code=404, detail="User not found")
         return {"id": user.id, "username": user.username, "email": user.email}
+
+@router.put("/profile")
+async def update_profile(req: UpdateProfileRequest, user_id: int = Depends(get_current_user)):
+    username = req.username.strip()
+    email = req.email.strip()
+    if not username or not email:
+        raise HTTPException(status_code=400, detail="Username and email are required")
+    if "@" not in email:
+        raise HTTPException(status_code=400, detail="Invalid email address")
+
+    async with async_session() as session:
+        result = await session.execute(select(User).where(User.id == user_id))
+        user = result.scalars().first()
+        if not user:
+            raise HTTPException(status_code=404, detail="User not found")
+
+        if username != user.username:
+            existing_user = await session.execute(select(User).where(User.username == username))
+            if existing_user.scalars().first():
+                raise HTTPException(status_code=400, detail="Username already taken")
+
+        if email != user.email:
+            existing_email = await session.execute(select(User).where(User.email == email))
+            if existing_email.scalars().first():
+                raise HTTPException(status_code=400, detail="Email already registered")
+
+        user.username = username
+        user.email = email
+        await session.commit()
+        await session.refresh(user)
+        return {"id": user.id, "username": user.username, "email": user.email, "message": "Profile updated successfully"}

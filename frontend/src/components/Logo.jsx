@@ -1,7 +1,7 @@
 import React from 'react';
 import CyberOrb3D from './CyberOrb3D';
 
-export default function Logo({ size = 'md', animated = true }) {
+export default function Logo({ size = 'md' }) {
   const containerSizes = {
     sm: 'w-8 h-8',
     md: 'w-10 h-10',

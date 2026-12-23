@@ -2,6 +2,7 @@ import React from 'react';
 import { BrowserRouter, Routes, Route, useLocation, Navigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import Topbar from './components/Topbar';
+import ContextMenu from './components/ContextMenu';
 import Dashboard from './pages/Dashboard';
 import History from './pages/History';
 import Websites from './pages/Websites';
@@ -9,8 +10,6 @@ import Login from './pages/Login';
 import Register from './pages/Register';
 import ForgotPassword from './pages/ForgotPassword';
 import ResetPassword from './pages/ResetPassword';
-import Contact from './pages/Contact';
-import Users from './pages/Users';
 import Settings from './pages/Settings';
 import Landing from './pages/Landing';
 import { AuthProvider, useAuth } from './lib/AuthContext';
@@ -52,14 +51,13 @@ function MainLayout() {
                 <Route path="/settings" element={<Settings />} />
                 <Route path="/websites" element={<Websites />} />
                 <Route path="/history" element={<History />} />
-                <Route path="/contact" element={<Contact />} />
-                <Route path="/users" element={<Users />} />
                 <Route path="*" element={<Navigate to="/" />} />
               </Routes>
             </motion.div>
           </AnimatePresence>
         </main>
       </div>
+      <ContextMenu />
     </div>
   );
 }

@@ -74,7 +74,7 @@ export default function RemediationPanel({ vulnerability, onClose, scanId }) {
   const patchCode = getRemediationSnippet(vulnerability);
 
   const components = {
-    code({ node, inline, className, children, ...props }) {
+    code({ node: _node, inline, className, children, ...props }) {
       const match = /language-(\w+)/.exec(className || '');
       const codeString = String(children).replace(/\n$/, '');
       

@@ -286,25 +286,28 @@ async def run_scan_logic(scan_id: str, target: str, user_id: int = None, custom_
         if await check_and_handle_aborted(): return
         result.current_phase = "Crawling Website"
         await update_scan_status(scan_id, "running", "Crawling Website")
-        crawl_data = {"urls": [], "forms": [], "params": []}
-        has_http = any(p.port in (80, 443, 8080, 8443, 8000, 3000) for p in result.ports) or True
-        if has_http:
-            try:
-                # Add http:// or https:// if missing since playwright requires a full URL
-                target_url = target if target.startswith("http") else f"http://{target}"
-                crawl_data = await crawl(target_url, headers=custom_headers, cookies=custom_cookies)
-            except Exception as e:
-                print(f"Crawling failed: {e}")
-                pass
+        crawl_data = {"urls": [], "forms": [], "params": [], "endpoints": []}
+        has_https = any(p.port in (443, 8443) for p in result.ports) or bool(result.ssl and result.ssl.tls_version)
+        preferred_scheme = "https" if has_https else "http"
+        try:
+            target_url = target if target.startswith("http") else f"{preferred_scheme}://{target}"
+            crawl_data = await crawl(target_url, headers=custom_headers, cookies=custom_cookies)
+        except Exception as e:
+            print(f"Crawling failed: {e}")
         await save_partial_results(result)
 
-        # Phase 8: Vulnerability Tests (Modular Pipeline: V01 - V10)
+        # Phase 8: Vulnerability Tests (Modular Pipeline: 15 Scanners)
         if await check_and_handle_aborted(): return
         result.current_phase = "Testing Vulnerabilities"
         await update_scan_status(scan_id, "running", "Testing Vulnerabilities")
 
-        target_url = target if target.startswith("http") else f"https://{target}"
         endpoints = crawl_data.get("endpoints", [])
+        if endpoints and endpoints[0].url.startswith(("http://", "https://")):
+            from urllib.parse import urlparse as _urlparse
+            ep_scheme = _urlparse(endpoints[0].url).scheme
+            target_url = target if target.startswith("http") else f"{ep_scheme}://{target}"
+        else:
+            target_url = target if target.startswith("http") else f"{preferred_scheme}://{target}"
         
         context = ScannerContext(
             target_url=target_url,

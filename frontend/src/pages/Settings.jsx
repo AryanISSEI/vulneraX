@@ -2,20 +2,32 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { User, Shield, Key, Mail, Lock, Save, Loader2, CheckCircle, XCircle, CheckCircle2, Eye, EyeOff, Trash2, Sparkles, ExternalLink } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '../lib/AuthContext';
-import PlatformPlaceholder from '../components/PlatformPlaceholder';
-import { updatePassword, saveApiKey, getApiKeyStatus, removeApiKey } from '../api/client';
+import { updatePassword, updateProfile, saveApiKey, getApiKeyStatus, removeApiKey } from '../api/client';
 
 const PASSWORD_RULES = [
   { label: 'At least 8 characters', test: (p) => p.length >= 8 },
   { label: 'One uppercase letter', test: (p) => /[A-Z]/.test(p) },
   { label: 'One lowercase letter', test: (p) => /[a-z]/.test(p) },
   { label: 'One digit', test: (p) => /[0-9]/.test(p) },
-  { label: 'One special character', test: (p) => /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?~`]/.test(p) },
+  { label: 'One special character', test: (p) => /[!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?~`]/.test(p) },
 ];
 
 export default function Settings() {
   const [activeTab, setActiveTab] = useState('profile');
-  const { user } = useAuth();
+  const { user, setUser } = useAuth();
+
+  // Profile State
+  const [profileUsername, setProfileUsername] = useState(user?.username || '');
+  const [profileEmail, setProfileEmail] = useState(user?.email || '');
+  const [profileStatus, setProfileStatus] = useState({ type: '', message: '' });
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
+
+  useEffect(() => {
+    if (user) {
+      setProfileUsername(user.username || '');
+      setProfileEmail(user.email || '');
+    }
+  }, [user]);
   
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -131,6 +143,27 @@ export default function Settings() {
     }
   };
 
+  const handleProfileSave = async () => {
+    if (!profileUsername.trim() || !profileEmail.trim()) {
+      setProfileStatus({ type: 'error', message: 'Username and email are required.' });
+      return;
+    }
+    setIsSavingProfile(true);
+    setProfileStatus({ type: '', message: '' });
+    try {
+      const { data } = await updateProfile(profileUsername.trim(), profileEmail.trim());
+      setUser({ id: data.id, username: data.username, email: data.email });
+      setProfileStatus({ type: 'success', message: 'Profile updated successfully!' });
+    } catch (error) {
+      setProfileStatus({
+        type: 'error',
+        message: error.response?.data?.detail || 'Failed to update profile.',
+      });
+    } finally {
+      setIsSavingProfile(false);
+    }
+  };
+
   const renderTabContent = () => {
     switch (activeTab) {
       case 'profile':
@@ -142,11 +175,20 @@ export default function Settings() {
                 Personal Information
               </h3>
               <div className="space-y-4 max-w-md">
+                {profileStatus.message && (
+                  <div className={`p-3 rounded-lg text-sm flex items-start gap-2 ${
+                    profileStatus.type === 'error' ? 'bg-red-500/10 text-red-400 border border-red-500/20' : 'bg-green-500/10 text-green-400 border border-green-500/20'
+                  }`}>
+                    {profileStatus.type === 'error' ? <XCircle className="h-4 w-4 mt-0.5 shrink-0" /> : <CheckCircle className="h-4 w-4 mt-0.5 shrink-0" />}
+                    {profileStatus.message}
+                  </div>
+                )}
                 <div>
                   <label className="block text-sm font-medium text-foreground/60 mb-1">Username</label>
                   <input 
                     type="text" 
-                    defaultValue={user?.username || 'Admin'} 
+                    value={profileUsername}
+                    onChange={(e) => setProfileUsername(e.target.value)}
                     className="w-full bg-foreground/5 border border-border rounded-lg px-4 py-2 text-foreground focus:ring-2 focus:ring-primary focus:outline-none transition-all"
                   />
                 </div>
@@ -156,13 +198,19 @@ export default function Settings() {
                     <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-foreground/40" />
                     <input 
                       type="email" 
-                      defaultValue={user?.email || ""} 
+                      value={profileEmail}
+                      onChange={(e) => setProfileEmail(e.target.value)}
                       className="w-full bg-foreground/5 border border-border rounded-lg pl-10 pr-4 py-2 text-foreground focus:ring-2 focus:ring-primary focus:outline-none transition-all"
                     />
                   </div>
                 </div>
-                <button className="flex items-center gap-2 bg-primary/20 text-primary border border-primary/50 px-4 py-2 rounded-lg font-medium hover:bg-primary/30 transition-colors">
-                  <Save className="h-4 w-4" /> Save Changes
+                <button
+                  onClick={handleProfileSave}
+                  disabled={isSavingProfile}
+                  className="flex items-center gap-2 bg-primary/20 text-primary border border-primary/50 px-4 py-2 rounded-lg font-medium hover:bg-primary/30 transition-colors disabled:opacity-50"
+                >
+                  {isSavingProfile ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                  Save Changes
                 </button>
               </div>
             </div>

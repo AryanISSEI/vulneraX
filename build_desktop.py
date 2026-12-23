@@ -130,8 +130,49 @@ def build_pyinstaller(onefile=False):
         cmd = " ".join(cmd_parts)
     
     run(cmd, cwd=PROJECT_ROOT)
-    print("  [OK] PyInstaller build complete.")
+    exe_path = os.path.join(DIST_DIR, "VulneraX", "VulneraX.exe")
+    if os.path.isfile(exe_path) and os.path.getsize(exe_path) > 0:
+        size_mb = os.path.getsize(exe_path) / (1024 * 1024)
+        print(f"  [OK] PyInstaller build complete ({size_mb:.1f} MB): {exe_path}")
+    else:
+        print(f"  [ERROR] Expected executable not found or empty: {exe_path}")
+        sys.exit(1)
     print(f"  [+] Output: {DIST_DIR}")
+
+
+def build_installer():
+    """Build the Windows Setup installer using Inno Setup."""
+    print("\n[+] Building Windows Setup installer with Inno Setup...")
+    iss_file = os.path.join(PROJECT_ROOT, "setup.iss")
+    if not os.path.isfile(iss_file):
+        print(f"  [ERROR] setup.iss not found at: {iss_file}")
+        sys.exit(1)
+
+    # Search for Inno Setup compiler (ISCC.exe)
+    iscc_paths = [
+        shutil.which("ISCC.exe"),
+        r"C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
+        r"C:\Program Files\Inno Setup 6\ISCC.exe",
+        r"C:\Program Files (x86)\Inno Setup 5\ISCC.exe",
+        r"C:\Program Files\Inno Setup 5\ISCC.exe",
+    ]
+    iscc = next((p for p in iscc_paths if p and os.path.isfile(p)), None)
+
+    if not iscc:
+        print("  [ERROR] Inno Setup compiler (ISCC.exe) not found.")
+        print("  Please install Inno Setup 6 from https://jrsoftware.org/isdl.php")
+        sys.exit(1)
+
+    print(f"  Using Inno Setup: {iscc}")
+    cmd = f'"{iscc}" "{iss_file}"'
+    run(cmd, cwd=PROJECT_ROOT)
+    setup_exe = os.path.join(DIST_DIR, "VulneraX_Setup.exe")
+    if os.path.isfile(setup_exe) and os.path.getsize(setup_exe) > 0:
+        size_mb = os.path.getsize(setup_exe) / (1024 * 1024)
+        print(f"  [OK] Installer built successfully ({size_mb:.1f} MB): {setup_exe}")
+    else:
+        print(f"  [ERROR] Installer output not found or empty: {setup_exe}")
+        sys.exit(1)
 
 
 def main():
@@ -150,6 +191,11 @@ def main():
         "--no-package",
         action="store_true",
         help="Only build the frontend, don't run PyInstaller",
+    )
+    parser.add_argument(
+        "--installer",
+        action="store_true",
+        help="Build the Windows Setup installer (Inno Setup) after packaging",
     )
     args = parser.parse_args()
 
@@ -171,11 +217,17 @@ def main():
     else:
         print("\n>> Skipping PyInstaller packaging.")
 
+    # Step 3: Build Windows installer if requested
+    if args.installer:
+        build_installer()
+
     print("\n" + "="*60)
     print("  [OK] Build complete!")
     if not args.no_package:
         print(f"  [+] Distributable: {DIST_DIR}/VulneraX/")
         print(f"  [+] Run: {DIST_DIR}/VulneraX/VulneraX.exe")
+    if args.installer:
+        print(f"  [+] Setup Installer: {DIST_DIR}/VulneraX_Setup.exe")
     print("="*60)
 
 

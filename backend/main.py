@@ -1,4 +1,4 @@
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
@@ -40,7 +40,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="VulneraX API",
     description="VulneraX Core Backend API",
-    version="0.3",
+    version="2.3.1",
     lifespan=lifespan,
 )
 
@@ -54,7 +54,7 @@ app.add_middleware(
         "http://127.0.0.1:8000", "http://localhost:8000",
     ],
     allow_credentials=True,
-    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "Authorization"],
 )
 
@@ -101,19 +101,20 @@ if IS_DESKTOP and os.path.isdir(FRONTEND_DIST):
         """Serve the React SPA for client-side routing."""
         # Don't intercept API or WebSocket paths
         if full_path.startswith("api/") or full_path.startswith("ws/"):
-            return None
-        
-        # Try to serve the exact file first (e.g., manifest.json)
-        file_path = os.path.join(FRONTEND_DIST, full_path)
-        if full_path and os.path.isfile(file_path):
-            return FileResponse(file_path)
-        
+            raise HTTPException(status_code=404, detail="Not Found")
+
+        # Resolve safely inside FRONTEND_DIST to prevent path traversal
+        dist_real = os.path.realpath(FRONTEND_DIST)
+        candidate = os.path.realpath(os.path.join(dist_real, full_path))
+        if full_path and candidate.startswith(dist_real + os.sep) and os.path.isfile(candidate):
+            return FileResponse(candidate)
+
         # Fall back to index.html for SPA routing
-        index_path = os.path.join(FRONTEND_DIST, "index.html")
+        index_path = os.path.join(dist_real, "index.html")
         return FileResponse(index_path)
 else:
     # Development / standalone API mode
     @app.get("/")
     async def root():
-        return {"message": "VulneraX API v1.0.0", "status": "running"}
+        return {"message": "VulneraX API v2.3.1", "status": "running"}
 

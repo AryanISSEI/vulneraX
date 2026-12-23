@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import GlassCard from './ui/GlassCard';
 import SectionHeader from './ui/SectionHeader';
-import { ShieldAlert, ArrowRight, Zap, Sparkles } from 'lucide-react';
+import { ShieldAlert, Zap } from 'lucide-react';
 
 const tabs = ['All', 'Critical', 'High', 'Medium', 'Low', 'Info'];
 

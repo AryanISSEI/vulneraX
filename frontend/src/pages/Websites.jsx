@@ -56,7 +56,9 @@ export default function Websites() {
               });
             }
           }
-        } catch (e) {}
+        } catch {
+          // Ignore malformed local state
+        }
       }
 
       const updatedScans = await Promise.all(
@@ -68,7 +70,7 @@ export default function Websites() {
               status: statusData.status || scan.status,
               current_phase: statusData.current_phase || scan.current_phase || 'In Progress'
             };
-          } catch (err) {
+          } catch {
             return scan;
           }
         })
@@ -102,7 +104,7 @@ export default function Websites() {
       scanStatus: scan.status,
       currentPhase: scan.current_phase
     }));
-    navigate('/');
+    navigate(`/scanner?scan=${scan.scan_id}`);
   };
 
   return (
@@ -127,7 +129,7 @@ export default function Websites() {
             <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
           </button>
           <button 
-            onClick={() => navigate('/')}
+            onClick={() => navigate('/scanner')}
             className="bg-primary hover:bg-primary/90 text-primary-foreground px-4 py-2 rounded-lg flex items-center gap-2 text-xs font-semibold transition-all shadow-sm"
           >
             <Play className="h-3.5 w-3.5 fill-current" />
@@ -153,7 +155,7 @@ export default function Websites() {
               All scans are complete. View past vulnerability reports in <span className="text-primary font-medium">AI Reports</span> or start a new scan.
             </p>
             <button 
-              onClick={() => navigate('/')}
+              onClick={() => navigate('/scanner')}
               className="mt-5 px-4 py-2 bg-primary hover:bg-primary/90 text-primary-foreground text-xs font-semibold rounded-lg transition-all flex items-center gap-1.5 shadow-sm"
             >
               Start New Scan

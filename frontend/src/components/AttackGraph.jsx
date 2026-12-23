@@ -1,4 +1,4 @@
-import React, { useMemo, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import {
   ReactFlow,
   MiniMap,
@@ -16,6 +16,7 @@ import { ShieldAlert, Wifi, Lock, Globe, X, AlertTriangle, ShieldCheck } from 'l
 
 const NODE_WIDTH = 180;
 const NODE_HEIGHT = 70;
+const HIGH_RISK_PORTS = [21, 23, 445, 1433, 3306, 3389, 5432, 6379, 27017];
 
 function getLayoutedElements(nodes, edges, direction = 'TB') {
   const g = new dagre.graphlib.Graph();
@@ -46,13 +47,33 @@ function getLayoutedElements(nodes, edges, direction = 'TB') {
   return { nodes: layoutedNodes, edges };
 }
 
+function normalizeHeaders(headers) {
+  if (Array.isArray(headers)) {
+    return {
+      present: headers.filter((h) => h.present).map((h) => h.name),
+      missing: headers.filter((h) => !h.present).map((h) => h.name),
+    };
+  }
+  if (headers && typeof headers === 'object') {
+    const keys = Object.keys(headers);
+    const criticalHeaders = ['Content-Security-Policy', 'X-Frame-Options', 'Strict-Transport-Security', 'X-Content-Type-Options'];
+    const missing = criticalHeaders.filter((h) => !keys.some((k) => k.toLowerCase() === h.toLowerCase()));
+    return { present: keys, missing };
+  }
+  return { present: [], missing: [] };
+}
+
 export default function AttackGraph({ scanResult }) {
   const [nodes, setNodes, onNodesChange] = useNodesState([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState([]);
   const [selectedNode, setSelectedNode] = useState(null);
 
-  useMemo(() => {
-    if (!scanResult) return;
+  useEffect(() => {
+    if (!scanResult) {
+      setNodes([]);
+      setEdges([]);
+      return;
+    }
 
     const newNodes = [];
     const newEdges = [];
@@ -60,7 +81,7 @@ export default function AttackGraph({ scanResult }) {
     // ── Target Node (Root) ──
     newNodes.push({
       id: 'target',
-      data: { 
+      data: {
         label: (
           <div className="text-center font-bold px-3 py-1">
             <div className="text-xs uppercase tracking-widest text-rose-300 font-mono">TARGET APEX</div>
@@ -80,64 +101,10 @@ export default function AttackGraph({ scanResult }) {
       },
     });
 
-    // Vulnerabilities
-    if (scanResult.vulnerabilities && scanResult.vulnerabilities.length > 0) {
-       scanResult.vulnerabilities.forEach((vuln, index) => {
-         const vulnNodeId = `vuln-${index}`;
-         let color = '#8b5cf6'; // low / violet
-         if (vuln.severity === 'high') color = '#fb923c'; // coral
-         if (vuln.severity === 'medium') color = '#d946ef'; // magenta
-         if (vuln.severity === 'critical') color = '#f43f5e'; // fuchsia
-
-         newNodes.push({
-            id: vulnNodeId,
-            position: { x: 80 + (index * 210), y: 260 },
-            data: {
-               label: (
-                  <div className="text-center px-2 py-1">
-                    <div className="font-black text-[10px] font-mono tracking-widest" style={{ color }}>
-                      {vuln.severity.toUpperCase()}
-                    </div>
-                    <div className="text-xs font-bold text-white truncate max-w-[140px]">{vuln.name}</div>
-                  </div>
-               ),
-               nodeType: 'vulnerability',
-               details: vuln
-            },
-            style: {
-              background: 'rgba(18, 15, 36, 0.85)',
-              border: `1.5px solid ${color}`,
-              borderRadius: '14px',
-              padding: '10px',
-              color: '#fff',
-              boxShadow: `0 0 15px ${color}35`,
-            }
-         });
-
-         newEdges.push({
-           id: `e-target-${vulnNodeId}`,
-           source: 'target',
-           target: vulnNodeId,
-           animated: true,
-           style: { stroke: color, strokeWidth: 2 },
-           markerEnd: {
-             type: MarkerType.ArrowClosed,
-             color: color,
-           },
-         });
-       });
-    }
-
     // ── Header Security Node ──
-    if (scanResult.headers) {
-      const headers = scanResult.headers;
-      const missingHeaders = [];
-      const criticalHeaders = ['Content-Security-Policy', 'X-Frame-Options', 'Strict-Transport-Security', 'X-Content-Type-Options'];
-      criticalHeaders.forEach(h => {
-        const found = Object.keys(headers).find(k => k.toLowerCase() === h.toLowerCase());
-        if (!found) missingHeaders.push(h);
-      });
-      const headerColor = missingHeaders.length === 0 ? '#10b981' : missingHeaders.length <= 2 ? '#f59e0b' : '#ef4444';
+    if (scanResult.headers && (Array.isArray(scanResult.headers) ? scanResult.headers.length > 0 : Object.keys(scanResult.headers).length > 0)) {
+      const { present, missing } = normalizeHeaders(scanResult.headers);
+      const headerColor = missing.length === 0 ? '#10b981' : missing.length <= 2 ? '#f59e0b' : '#ef4444';
 
       newNodes.push({
         id: 'headers',
@@ -145,14 +112,14 @@ export default function AttackGraph({ scanResult }) {
           label: (
             <div className="text-center">
               <div className="text-[10px] font-bold uppercase tracking-wider" style={{ color: headerColor }}>Headers</div>
-              <div className="text-xs text-white">{Object.keys(headers).length} present</div>
-              {missingHeaders.length > 0 && (
-                <div className="text-[10px] text-amber-400">{missingHeaders.length} missing</div>
+              <div className="text-xs text-white">{present.length} present</div>
+              {missing.length > 0 && (
+                <div className="text-[10px] text-amber-400">{missing.length} missing</div>
               )}
             </div>
           ),
           nodeType: 'headers',
-          details: { present: headers, missing: missingHeaders },
+          details: { present, missing },
         },
         style: {
           background: `${headerColor}10`,
@@ -162,6 +129,7 @@ export default function AttackGraph({ scanResult }) {
           color: '#fff',
           width: 140,
         },
+        width: 140,
       });
 
       newEdges.push({
@@ -173,10 +141,48 @@ export default function AttackGraph({ scanResult }) {
       });
     }
 
+    // ── SSL/TLS Node ──
+    if (scanResult.ssl && (scanResult.ssl.tls_version || scanResult.ssl.issues?.length > 0)) {
+      const hasIssues = Boolean(scanResult.ssl.issues?.length > 0 || scanResult.ssl.weak_cipher);
+      const sslColor = scanResult.ssl.tls_version && !hasIssues ? '#10b981' : hasIssues ? '#f59e0b' : '#ef4444';
+
+      newNodes.push({
+        id: 'ssl',
+        data: {
+          label: (
+            <div className="text-center">
+              <div className="text-[10px] font-bold uppercase tracking-wider" style={{ color: sslColor }}>SSL/TLS</div>
+              <div className="text-xs text-white">{scanResult.ssl.tls_version || 'No TLS'}</div>
+              {hasIssues && (
+                <div className="text-[10px] text-amber-400">{scanResult.ssl.issues?.length || 1} issue(s)</div>
+              )}
+            </div>
+          ),
+          nodeType: 'ssl',
+          details: scanResult.ssl,
+        },
+        style: {
+          background: `${sslColor}10`,
+          border: `1px solid ${sslColor}66`,
+          borderRadius: '12px',
+          padding: '10px',
+          color: '#fff',
+          width: 140,
+        },
+        width: 140,
+      });
+
+      newEdges.push({
+        id: 'e-target-ssl',
+        source: 'target',
+        target: 'ssl',
+        style: { stroke: sslColor },
+        markerEnd: { type: MarkerType.ArrowClosed, color: sslColor },
+      });
+    }
+
     // ── Port Nodes ──
-    const HIGH_RISK_PORTS = [21, 23, 445, 1433, 3306, 3389, 5432, 6379, 27017];
     if (scanResult.ports?.length > 0) {
-      // Group ports: create a parent "Ports" cluster node
       newNodes.push({
         id: 'ports-cluster',
         data: {
@@ -196,6 +202,7 @@ export default function AttackGraph({ scanResult }) {
           color: '#fff',
           width: 140,
         },
+        width: 140,
       });
 
       newEdges.push({
@@ -208,42 +215,45 @@ export default function AttackGraph({ scanResult }) {
 
       scanResult.ports.forEach((port, index) => {
         const isRisky = HIGH_RISK_PORTS.includes(port.port);
-        const portColor = isRisky ? '#ef4444' : '#10b981';
+        const portColor = isRisky ? '#ef4444' : '#8b5cf6';
         const portNodeId = `port-${index}`;
 
         newNodes.push({
-           id: portNodeId,
-           position: { x: 680 + (index * 140), y: 160 },
-           data: {
-             label: (
-                <div className="text-center text-xs">
-                  <div className="font-bold text-white">Port {port.port}</div>
-                  <div className="text-[10px] font-mono text-purple-300">{port.service || 'open'}</div>
+          id: portNodeId,
+          data: {
+            label: (
+              <div className="text-center text-xs">
+                <div className="font-bold text-white">Port {port.port}</div>
+                <div className="text-[10px] font-mono" style={{ color: isRisky ? '#fca5a5' : '#c4b5fd' }}>
+                  {port.service || 'open'}
                 </div>
-             ),
-             nodeType: 'port',
-             details: port
-           },
-           style: {
-             background: 'rgba(139, 92, 246, 0.15)',
-             border: '1.5px solid rgba(139, 92, 246, 0.5)',
-             borderRadius: '50%',
-             padding: '12px',
-             color: '#fff',
-             width: 76,
-             height: 76,
-             display: 'flex',
-             alignItems: 'center',
-             justifyContent: 'center',
-             boxShadow: '0 0 15px rgba(139, 92, 246, 0.25)',
-           }
+              </div>
+            ),
+            nodeType: 'port',
+            details: port,
+          },
+          style: {
+            background: `${portColor}22`,
+            border: `1.5px solid ${portColor}88`,
+            borderRadius: '50%',
+            padding: '12px',
+            color: '#fff',
+            width: 82,
+            height: 82,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            boxShadow: `0 0 15px ${portColor}40`,
+          },
+          width: 82,
+          height: 82,
         });
 
         newEdges.push({
           id: `e-ports-${portNodeId}`,
           source: 'ports-cluster',
           target: portNodeId,
-          style: { stroke: 'rgba(139, 92, 246, 0.5)', strokeWidth: 1.5 },
+          style: { stroke: `${portColor}88`, strokeWidth: 1.5 },
         });
       });
     }
@@ -269,6 +279,7 @@ export default function AttackGraph({ scanResult }) {
           color: '#fff',
           width: 140,
         },
+        width: 140,
       });
 
       newEdges.push({
@@ -282,17 +293,19 @@ export default function AttackGraph({ scanResult }) {
 
       scanResult.vulnerabilities.forEach((vuln, index) => {
         const vulnNodeId = `vuln-${index}`;
+        const sev = vuln.severity?.toLowerCase() || 'info';
         let color = '#3b82f6';
-        if (vuln.severity === 'high') color = '#ef4444';
-        if (vuln.severity === 'medium') color = '#eab308';
-        if (vuln.severity === 'critical') color = '#991b1b';
+        if (sev === 'high') color = '#fb923c';
+        if (sev === 'medium') color = '#d946ef';
+        if (sev === 'critical') color = '#f43f5e';
+        if (sev === 'info') color = '#6b7280';
 
         newNodes.push({
           id: vulnNodeId,
           data: {
             label: (
               <div className="text-center">
-                <div className="font-semibold text-[10px] uppercase tracking-wider" style={{ color }}>{vuln.severity}</div>
+                <div className="font-semibold text-[10px] uppercase tracking-wider" style={{ color }}>{sev}</div>
                 <div className="text-xs truncate max-w-[140px] text-white">{vuln.name}</div>
               </div>
             ),
@@ -301,13 +314,13 @@ export default function AttackGraph({ scanResult }) {
           },
           style: {
             background: `${color}15`,
-            border: `1px solid ${color}50`,
+            border: `1px solid ${color}60`,
             borderRadius: '10px',
             padding: '10px',
             color: '#fff',
-            width: 160,
+            width: 165,
           },
-          width: 160,
+          width: 165,
         });
 
         newEdges.push({
@@ -315,19 +328,18 @@ export default function AttackGraph({ scanResult }) {
           source: 'vulns-cluster',
           target: vulnNodeId,
           style: { stroke: color },
-          animated: vuln.severity === 'critical' || vuln.severity === 'high',
+          animated: sev === 'critical' || sev === 'high',
           markerEnd: { type: MarkerType.ArrowClosed, color },
         });
       });
     }
 
-    // Apply dagre layout
     const { nodes: layoutedNodes, edges: layoutedEdges } = getLayoutedElements(newNodes, newEdges, 'TB');
     setNodes(layoutedNodes);
     setEdges(layoutedEdges);
   }, [scanResult, setNodes, setEdges]);
 
-  const onNodeClick = useCallback((event, node) => {
+  const onNodeClick = useCallback((_event, node) => {
     if (node.data.nodeType !== 'cluster') {
       setSelectedNode(node);
     }
@@ -357,7 +369,7 @@ export default function AttackGraph({ scanResult }) {
         <Controls />
         <MiniMap nodeStrokeWidth={3} zoomable pannable className="!bg-background/80 !border-border !rounded-lg" />
         <Background variant="dots" gap={16} size={1.2} color="rgba(244, 63, 94, 0.2)" />
-        
+
         {/* Legend */}
         <Panel position="top-right">
           <div className="bg-background/90 backdrop-blur-md border border-border rounded-xl p-3 text-xs space-y-1.5 shadow-lg">
@@ -441,9 +453,9 @@ export default function AttackGraph({ scanResult }) {
                     <div className="flex justify-between p-2 rounded-lg bg-foreground/5 border border-border">
                       <span className="text-muted-foreground">Severity</span>
                       <span className={`font-bold uppercase ${
-                        selectedNode.data.details.severity === 'critical' ? 'text-red-600' :
-                        selectedNode.data.details.severity === 'high' ? 'text-red-400' :
-                        selectedNode.data.details.severity === 'medium' ? 'text-amber-400' : 'text-blue-400'
+                        selectedNode.data.details.severity?.toLowerCase() === 'critical' ? 'text-rose-500' :
+                        selectedNode.data.details.severity?.toLowerCase() === 'high' ? 'text-orange-400' :
+                        selectedNode.data.details.severity?.toLowerCase() === 'medium' ? 'text-fuchsia-400' : 'text-blue-400'
                       }`}>{selectedNode.data.details.severity}</span>
                     </div>
                     {selectedNode.data.details.description && (
@@ -460,7 +472,7 @@ export default function AttackGraph({ scanResult }) {
                       <span className="text-muted-foreground">TLS Version</span>
                       <span className="font-mono text-foreground">{selectedNode.data.details.tls_version || 'None'}</span>
                     </div>
-                    {selectedNode.data.details.days_remaining !== undefined && (
+                    {selectedNode.data.details.days_remaining !== undefined && selectedNode.data.details.days_remaining !== 0 && (
                       <div className="flex justify-between p-2 rounded-lg bg-foreground/5 border border-border">
                         <span className="text-muted-foreground">Cert Expiry</span>
                         <span className={`font-bold ${selectedNode.data.details.days_remaining > 30 ? 'text-emerald-500' : 'text-amber-500'}`}>
@@ -497,12 +509,16 @@ export default function AttackGraph({ scanResult }) {
                     <div className="p-2 rounded-lg bg-foreground/5 border border-border">
                       <span className="text-muted-foreground block mb-1">Present Headers</span>
                       <div className="space-y-0.5 max-h-32 overflow-y-auto">
-                        {Object.keys(selectedNode.data.details.present || {}).map((h, i) => (
-                          <div key={i} className="flex items-center gap-1.5 text-[10px] text-foreground/80">
-                            <ShieldCheck className="h-3 w-3 text-emerald-500 shrink-0" />
-                            {h}
-                          </div>
-                        ))}
+                        {(selectedNode.data.details.present || []).length === 0 ? (
+                          <span className="text-[10px] text-muted-foreground">None</span>
+                        ) : (
+                          selectedNode.data.details.present.map((h, i) => (
+                            <div key={i} className="flex items-center gap-1.5 text-[10px] text-foreground/80">
+                              <ShieldCheck className="h-3 w-3 text-emerald-500 shrink-0" />
+                              {h}
+                            </div>
+                          ))
+                        )}
                       </div>
                     </div>
                   </>
